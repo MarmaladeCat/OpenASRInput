@@ -39,6 +39,8 @@ PowerPoint document windows using either `mdiClass` or `paneClassDC` route throu
 
 Windows custom-editor insertion checks optional value, text, and caret capabilities independently, including provider failures after a write. Focus is rechecked after provider queries. If no reliable confirmation baseline is available, the character backend reports failure before sending text; ambiguous writes are not repeated.
 
+Renderer-backed editors, including placeholder and nested-paragraph controls, keep provisional recognition in the panel when starting at a bare caret, whether the field is empty or populated. Stable text still goes directly to that caret. After a confirmed final, subsequent previews can resume inline while its text/caret checkpoint matches; explicit text selections can also use inline preview. This avoids modifying unreliable empty UIA ranges or mistaking placeholder text for editable contents. Focus protection and final deduplication remain active.
+
 Standalone Windows installation remembers a custom application directory during maintenance and removal. Uninstalling with configuration deletion resolves the registered installation location instead of reverting to the default application path.
 
 ## Compatibility and upgrades

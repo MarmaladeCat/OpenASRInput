@@ -27,6 +27,8 @@ Old results cannot enter a new editor after focus/target changes. Text with unce
 
 `InsertionEvidence` isolates value reads, bounded document-text snapshots, and count/caret evidence before and after Windows character insertion. A failing optional provider cannot suppress a working alternative. Without any usable baseline, the character backend fails before writing; after a write, it may repeat read-only confirmation but never resend characters. Continuation checkpoints and per-character authorization recheck focus after UIA calls, which may dispatch focus changes reentrantly.
 
+Reversible inline preview requires more capabilities than final insertion. Renderer-backed placeholders can appear as text in both UIA TextPattern and ValuePattern, so a nonempty document does not prove a usable editing range. Before changing a character-backend selection, `ScreenBuffer` requires a concrete non-whitespace selection or the unchanged text/caret checkpoint of a confirmed final from the current round. Otherwise provisional text stays in the panel, including at an ordinary caret in a populated editor. Stable finals still use the verified insertion backend; after the first confirmed final, subsequent previews can resume inline while the checkpoint matches. Native Edit/Office range backends retain their own preview path.
+
 ## Configuration and product boundaries
 
 Input owns devices, appearance, shortcuts, Portal connections, and text-editing connections. Personal hotwords persist through Portal APIs. Connection switching revalidates origin, key, and profile; old callbacks cannot overwrite a new connection.

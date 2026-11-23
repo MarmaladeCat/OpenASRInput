@@ -3,6 +3,7 @@
 /.venv/
 /.cache/
 /node_modules/
+/tests/windows_editor/web/node_modules/
 /build/
 /dist/
 /.build-source.json

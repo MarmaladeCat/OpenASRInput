@@ -89,21 +89,9 @@ internal sealed class TestEditor : Form
                             }).ToArray()
                         }));
                 };
-                browser.NavigateToString("""
-                    <!doctype html><meta charset="utf-8"><title>Disposable Chromium editor</title>
-                    <style>body{font:18px sans-serif}textarea,input,div[contenteditable]{display:block;width:95%;margin:16px 0;min-height:60px;border:1px solid #888}</style>
-                    <label>Chromium textarea<textarea id="first" aria-label="Chromium textarea"></textarea></label>
-                    <label>Chromium contenteditable<div id="second" contenteditable="true" role="textbox" aria-label="Chromium contenteditable"></div></label>
-                    <input id="password" type="password" aria-label="Chromium password">
-                    <textarea id="readonly" readonly aria-label="Chromium readonly">readonly fixture</textarea>
-                    <textarea id="ignored" aria-label="Chromium rejecting input">unchanged fixture</textarea>
-                    <script>
-                    function save(){chrome.webview.postMessage({first:document.querySelector('#first').value,second:document.querySelector('#second').innerText,passwordLength:document.querySelector('#password').value.length,readOnly:document.querySelector('#readonly').value,ignored:document.querySelector('#ignored').value})}
-                    document.addEventListener('input',save);addEventListener('load',save);
-                    document.querySelector('#ignored').addEventListener('beforeinput',e=>e.preventDefault());
-                    window.fixture=function(action,name,start,length,enabled){const e=document.getElementById(name);e.focus();if(action==='select-all'){if(e.select)e.select();else{const r=document.createRange();r.selectNodeContents(e);getSelection().removeAllRanges();getSelection().addRange(r)}}else if(action==='select'){e.setSelectionRange(start,start+length)}else if(action==='undo'){document.execCommand('undo')}else if(action==='readonly'){if(name==='second')e.contentEditable=String(!enabled);else e.readOnly=enabled}save()};
-                    </script>
-                    """);
+                string html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "editor.html"));
+                string script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "editors.js"));
+                browser.NavigateToString(html.Replace("/* EDITOR_BUNDLE */", script));
             }
             catch (Exception error)
             {
@@ -184,6 +172,56 @@ internal sealed class TestEditor : Form
         throw new InvalidOperationException("Chromium did not publish the read-only transition to UIA");
     }
 
+    private static object DescribeFocus()
+    {
+        object Read(Func<object?> read) { try { return read() ?? "null"; } catch (Exception e) { return e.GetType().Name; } }
+        var element = AutomationElement.FocusedElement;
+        if (element == null) return new { missing = true };
+        object Tree(AutomationElement node, int depth)
+        {
+            var children = new List<object>();
+            if (depth < 3)
+                for (var child = TreeWalker.RawViewWalker.GetFirstChild(node);
+                    child != null && children.Count < 12;
+                    child = TreeWalker.RawViewWalker.GetNextSibling(child))
+                    children.Add(Tree(child, depth + 1));
+            return new
+            {
+                type = Read(() => node.Current.ControlType.ProgrammaticName),
+                name = Read(() => node.Current.Name),
+                className = Read(() => node.Current.ClassName),
+                help = Read(() => node.Current.HelpText),
+                children
+            };
+        }
+        object Attribute(System.Windows.Automation.Text.TextPatternRange range) =>
+            Read(() => range.GetAttributeValue(TextPattern.IsReadOnlyAttribute)?.ToString());
+        return new
+        {
+            type = Read(() => element.Current.ControlType.ProgrammaticName),
+            focus = Read(() => element.Current.HasKeyboardFocus),
+            patterns = Read(() => element.GetSupportedPatterns().Select(p => p.ProgrammaticName).ToArray()),
+            valueReadOnly = Read(() => element.GetCurrentPropertyValue(ValuePattern.IsReadOnlyProperty, true)?.ToString()),
+            value = Read(() => ((ValuePattern)element.GetCurrentPattern(ValuePattern.Pattern)).Current.Value),
+            tree = Read(() => Tree(element, 0)),
+            text = Read(() =>
+            {
+                var pattern = (TextPattern)element.GetCurrentPattern(TextPattern.Pattern);
+                return new
+                {
+                    length = Read(() => pattern.DocumentRange.GetText(65537).Length),
+                    value = Read(() => pattern.DocumentRange.GetText(256)),
+                    readOnly = Attribute(pattern.DocumentRange),
+                    selections = Read(() => pattern.GetSelection().Select(r => new
+                    {
+                        length = Read(() => r.GetText(65537).Length),
+                        readOnly = Attribute(r)
+                    }).ToArray())
+                };
+            })
+        };
+    }
+
     private async void Command()
     {
         string path = Path.Combine(directory, "editor-command.json");
@@ -202,7 +240,9 @@ internal sealed class TestEditor : Form
                 throw new InvalidOperationException("test editor is not foreground");
             string control = value.GetProperty("control").GetString()!;
             string action = value.GetProperty("action").GetString()!;
-            if (control == "provider")
+            if (action == "inspect")
+                File.WriteAllText(Path.Combine(directory, "editor-uia.json"), JsonSerializer.Serialize(await Task.Run(DescribeFocus)));
+            else if (control == "provider")
             {
                 switch (action)
                 {
@@ -243,7 +283,8 @@ internal sealed class TestEditor : Form
                 string args = string.Join(",", JsonSerializer.Serialize(action), JsonSerializer.Serialize(control[4..]),
                     value.TryGetProperty("start", out var start) ? start.GetInt32() : 0,
                     value.TryGetProperty("length", out var length) ? length.GetInt32() : 0,
-                    JsonSerializer.Serialize(readOnly));
+                    JsonSerializer.Serialize(readOnly),
+                    JsonSerializer.Serialize(value.TryGetProperty("text", out var text) ? text.GetString() : ""));
                 await browser.ExecuteScriptAsync("window.fixture(" + args + ")");
                 if (identity != null)
                     await WaitForReadOnlyPublication(identity);
@@ -253,6 +294,10 @@ internal sealed class TestEditor : Form
                 var field = fields[control];
                 switch (action)
                 {
+                    case "set":
+                        field.Text = value.GetProperty("text").GetString()!;
+                        field.Select(field.Text.Length, 0);
+                        break;
                     case "focus":
                         field.Focus();
                         break;

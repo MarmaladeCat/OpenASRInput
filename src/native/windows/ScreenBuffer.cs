@@ -21,6 +21,15 @@ internal sealed class ScreenBuffer
     }
     private string original = "";
     private InsertionCheckpoint? checkpoint;
+    private InsertionCheckpoint? committedCaret;
+
+    internal void RememberInsertion(Target target)
+    {
+        // Only a confirmed final establishes that this caret follows real text,
+        // rather than a generated placeholder. Keep the evidence in this round.
+        if (!TextInsertion.NativeEdit(target) && !OfficeInsertion.Supports(target))
+            committedCaret = InsertionCheckpoint.Read(target);
+    }
 
     private static int Prefix(string a, string b)
     {
@@ -84,6 +93,7 @@ internal sealed class ScreenBuffer
             var before = InsertionCheckpoint.Read(target);
             if (before == null)
                 return "unsupported";
+            bool fast = TextInsertion.NativeEdit(target) || OfficeInsertion.Supports(target);
             if (!Active)
             {
                 original = TextInsertion.Normalize(selection[0].GetText(65537));
@@ -96,9 +106,24 @@ internal sealed class ScreenBuffer
                     TextInsertion.Validate(original);
                 }
                 catch (ArgumentException) { return "unsupported"; }
+                // A character backend cannot establish a reversible range from
+                // a bare caret: empty editors may expose generated placeholders
+                // as BOTH TextPattern and ValuePattern text. Neither proves the
+                // apparent document text is editable, and selecting an empty UIA
+                // range can move the DOM caret. Require a concrete selection or
+                // the unchanged caret of our confirmed final to start preview.
+                // Otherwise keep the panel preview and verified direct finals.
+                if (!fast && (string.IsNullOrWhiteSpace(before.Text) ||
+                    (string.IsNullOrWhiteSpace(original) &&
+                     (committedCaret == null || !committedCaret.Matches(before)))))
+                {
+                    if (!current())
+                        return "stale";
+                    LastFailure = "unowned-range-panel-preview";
+                    return "unsupported";
+                }
             }
             int common = Active && !restore ? Prefix(Text, Desired) : 0;
-            bool fast = TextInsertion.NativeEdit(target) || OfficeInsertion.Supports(target);
             if (!Active && !fast && original.Length > 16)
                 return "unsupported";
             string replacement = Desired[common..];
@@ -208,6 +233,7 @@ internal sealed class ScreenBuffer
             }
             Text = next;
             checkpoint = after;
+            LastFailure = "";
             return Text == Desired ? "accepted" : "deferred";
         }
         catch (Exception error)
@@ -254,6 +280,7 @@ internal sealed class ScreenBuffer
     {
         Text = Desired = FinalId = FinalText = original = "";
         checkpoint = null;
+        committedCaret = null;
         Failed = false;
         LastFailure = "";
     }

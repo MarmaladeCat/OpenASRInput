@@ -32,6 +32,7 @@ python scripts/test.py run --suite windows-native --execution-host virtual-machi
 入口自动准备本产品测试环境、UI 工具和搜索路径 `src`、`tests`；UI 使用 Electron 44.4.5，执行时将 `OPENASRINPUT_TEST_PYTHON` 指向本产品 venv。直接调试清单命令时需自行设置相同环境。物理 Windows 主机把 execution-host 改为 physical。
 原生专项 setup 调用 `prepare_windows.ps1`，run 调用 `check_windows_editor.py`。
 .NET SDK 固定版本并校验 SHA-512，放本产品 `.cache/functional/windows/`。
+原生 setup 还使用 Node.js/npm 和 `tests/windows_editor/web/` 的锁文件，将真实 CodeMirror 与 ProseMirror 打包到本地。空白/有文字/清空矩阵包含 HTML 控件、嵌套段落和两类占位提示，分开验证预览与最终上屏；范围见 [编辑器验收](../../docs/testing.zh-CN.md#windows-编辑器兼容性)。
 编辑器包含真实 WPF 提供者故障夹具：Value getter 可在文字送达前/后失败而 TextPattern 仍可用；无证据模式须保留面板预览，拒绝提交且不修改文字。原生、WPF、Chromium 控件还在绑定轮次中切换只读/可写，验证授权撤销与恢复。
 执行器等待 WebView2 就绪并核验窗口进程身份；Windows 拒绝后台激活时，只在命中检测确认
 属于专用编辑器的坐标点击，再核验前台进程。退出前保存 `test-results/native-editor-desktop.png`。

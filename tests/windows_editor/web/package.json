@@ -1,0 +1,16 @@
+{
+  "name": "openasrinput-native-editor-fixtures",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "prosemirror-model": "1.25.13",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.43.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

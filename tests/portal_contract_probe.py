@@ -35,7 +35,8 @@ async def probe(url):
             },
         )
         assert vocabulary["terms"][0]["text"] == "麒麟"
-        assert not vocabulary["selection"]["capability"]["supported"]  # local fixture
+        assert vocabulary["selection"]["capability"]["mode"] == "deployment-dependent"
+        assert vocabulary["selection"]["capability"]["supported"]
         session_ids = []
         for _ in range(2):
             core.toggle()

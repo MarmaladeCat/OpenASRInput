@@ -9,5 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
+    <Content Include="web/editor.html" Link="editor.html" CopyToOutputDirectory="Always" />
+    <Content Include="../../.cache/functional/windows/editor-web/editors.js" Link="editors.js" CopyToOutputDirectory="Always" />
   </ItemGroup>
 </Project>

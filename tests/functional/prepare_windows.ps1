@@ -21,6 +21,10 @@ if (-not (Test-Path "$env:DOTNET_ROOT/dotnet.exe")) {
 }
 Push-Location $root
 try {
+    & npm.cmd ci --prefix tests/windows_editor/web --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) { throw 'Editor fixture dependency installation failed' }
+    & node tests/windows_editor/web/build.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Editor fixture bundle failed' }
     # A VM clock can move backwards. Never accept a cached assembly just because
     # its timestamp is newer than the freshly synchronized source snapshot.
     foreach ($item in @(

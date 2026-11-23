@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Disposable Chromium editor</title>
+<style>
+body{font:18px sans-serif}textarea,input,.plain,.cm-editor,.ProseMirror{display:block;width:95%;margin:12px 0;min-height:60px;border:1px solid #888}
+.cm-content,.ProseMirror{white-space:pre-wrap}.cm-content{min-height:60px}
+.css-placeholder:empty::before{content:attr(data-placeholder);pointer-events:none;color:#888}
+.cm-content.cm-composer-empty .cm-line{position:relative}
+.cm-content.cm-composer-empty .cm-line::before{content:var(--composer-placeholder);pointer-events:none;user-select:none;color:#888;position:absolute;inset-inline-start:0;top:0}
+</style>
+<label>Chromium textarea<textarea id="first" aria-label="Chromium textarea"></textarea></label>
+<label>Chromium contenteditable<div id="second" class="plain" contenteditable="true" role="textbox" aria-label="Chromium contenteditable"></div></label>
+<label>Single line<input id="input" placeholder="Type a message" aria-label="Single line"></label>
+<label>Textarea placeholder<textarea id="placeholder" placeholder="Type a message" aria-label="Textarea placeholder"></textarea></label>
+<label>CSS placeholder<div id="css" class="plain css-placeholder" contenteditable="true" role="textbox" aria-label="CSS placeholder" data-placeholder="Type a message"></div></label>
+<label>Nested paragraph<div id="paragraph" class="plain" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Nested paragraph"><p><br></p></div></label>
+<label>CodeMirror placeholder widget<div id="codemirror"></div></label>
+<label>CodeMirror composer CSS placeholder<div id="composer"></div></label>
+<label>ProseMirror paragraph<div id="prosemirror"></div></label>
+<input id="password" type="password" aria-label="Chromium password">
+<textarea id="readonly" readonly aria-label="Chromium readonly">readonly fixture</textarea>
+<textarea id="ignored" aria-label="Chromium rejecting input">unchanged fixture</textarea>
+<script>/* EDITOR_BUNDLE */</script>

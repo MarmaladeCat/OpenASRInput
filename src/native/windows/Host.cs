@@ -477,7 +477,11 @@ internal sealed class Host : Forms.Form
                         if (result != "deferred")
                             commits[f[3]] = (f[2], text, result);
                         if (result == "accepted")
+                        {
                             confirmedCharacters += text.Length;
+                            if (text.Length != 0)
+                                screenBuffer.RememberInsertion(screenTarget);
+                        }
                         lastCommitResult = result;
                         lastCommitCharacters = text.Length;
                         break;
@@ -537,7 +541,11 @@ internal sealed class Host : Forms.Form
                     lastCommitResult = result;
                     lastCommitCharacters = text.Length;
                     if (result == "accepted")
+                    {
                         confirmedCharacters += text.Length;
+                        if (text.Length != 0)
+                            screenBuffer.RememberInsertion(destination);
+                    }
                     if (result != "deferred")
                     {
                         pending.Remove(f[3]);

@@ -96,7 +96,9 @@ class WindowsEditorFixture:
                 if self.bridge.valid(lease):
                     return lease
             time.sleep(0.02)
-        self.fail("designated editor did not publish a stable editable lease")
+        self.fixture("inspect", control)
+        self.fail(str({"control": control, "context": self.bridge.context_status(),
+                       "uia": self.read("editor-uia.json")}))
 
     def wait_text(self, filename, field, expected):
         deadline = time.monotonic() + 1
@@ -204,6 +206,156 @@ class WindowsEditorFixture:
     LIVE_EDITOR, "requires an explicit disposable WindowsTestEditor sandbox and helper"
 )
 class WindowsEditorTests(WindowsEditorFixture, unittest.TestCase):
+    def test_empty_editor_compatibility_matrix(self):
+        controls = ("first", "rich", "provider", "web-first", "web-second", "web-input",
+                    "web-placeholder", "web-css", "web-paragraph", "web-codemirror",
+                    "web-composer", "web-prosemirror")
+        for control in controls:
+            for initial in ("", "已有文字", ""):
+                with self.subTest(control=control, initial=initial):
+                    try:
+                        self.fixture("set", control, text=initial)
+                        lease = self.editable_lease(control)
+                        self.fixture("select-all", control)
+                        commit, text = str(uuid4()), "首次输入中文🙂"
+                        self.assertEqual(self.bridge.submit(lease, commit, text), "accepted",
+                                         self.bridge.context_status())
+                        filename = "browser-text.json" if control.startswith("web-") else "editor-text.json"
+                        field = control[4:] if control.startswith("web-") else control
+                        self.wait_text(filename, field, text)
+                        self.assertEqual(self.bridge.submit(lease, commit, text), "accepted")
+                        self.wait_text(filename, field, text)
+                        self.bridge.clear_cursor(lease)
+                    finally:
+                        self.fixture("focus", "first")
+
+    def test_empty_rich_editor_preview_revision_and_final(self):
+        for control in ("web-css", "web-paragraph", "web-codemirror", "web-composer", "web-prosemirror"):
+            with self.subTest(control=control):
+                try:
+                    self.fixture("set", control, text="")
+                    lease = self.editable_lease(control)
+                    for revision, text in enumerate(("今天晴天", "今天下雨🙂"), 1):
+                        self.assertEqual(self.bridge.show_cursor(
+                            lease, revision, CursorFrame("listening", text, "")
+                        ), "accepted", self.bridge.context_status())
+                        self.assertTrue(self.bridge.valid(lease), self.bridge.context_status())
+                        self.assertEqual(self.bridge.context_status()["screenMode"], "panel-only")
+                        self.assertEqual(self.read("browser-text.json")[control[4:]].strip(), "")
+                    final, commit = "今天下雨🙂。", str(uuid4())
+                    self.assertEqual(self.bridge.submit(lease, commit, final), "accepted",
+                                     self.bridge.context_status())
+                    self.wait_text("browser-text.json", control[4:], final)
+                    self.assertEqual(self.bridge.submit(lease, commit, final), "accepted")
+                    self.wait_text("browser-text.json", control[4:], final)
+                    self.assertEqual(self.bridge.show_cursor(
+                        lease, 3, CursorFrame("listening", "后一句", "")
+                    ), "accepted", self.bridge.context_status())
+                    self.assertEqual(self.bridge.context_status()["screenMode"], "owned-range")
+                    self.assertEqual(self.bridge.submit(lease, str(uuid4()), "后一句🙂"),
+                                     "accepted", self.bridge.context_status())
+                    self.wait_text("browser-text.json", control[4:], final + "后一句🙂")
+                    self.bridge.clear_cursor(lease)
+                finally:
+                    self.fixture("focus", "first")
+
+    def test_nonempty_rich_editor_preview_and_selection(self):
+        for control in ("web-codemirror", "web-composer", "web-prosemirror"):
+            with self.subTest(control=control):
+                try:
+                    self.fixture("set", control, text="前缀旧文后缀")
+                    lease = self.editable_lease(control)
+                    self.assertEqual(self.bridge.show_cursor(
+                        lease, 1, CursorFrame("listening", "暂存预览", "")
+                    ), "accepted", self.bridge.context_status())
+                    self.assertEqual(self.bridge.context_status()["screenMode"], "panel-only")
+                    self.wait_text("browser-text.json", control[4:], "前缀旧文后缀")
+                    self.fixture("select", control, start=2, length=2)
+                    self.assertEqual(self.bridge.show_cursor(
+                        lease, 2, CursorFrame("listening", "新的文字🙂", "")
+                    ), "accepted", self.bridge.context_status())
+                    self.assertEqual(self.bridge.submit(lease, str(uuid4()), "新内容🙂"),
+                                     "accepted", self.bridge.context_status())
+                    self.wait_text("browser-text.json", control[4:], "前缀新内容🙂后缀")
+                    self.bridge.clear_cursor(lease)
+                finally:
+                    self.fixture("focus", "first")
+
+    def test_whitespace_rich_editor_caret_and_continued_preview(self):
+        for control in ("web-codemirror", "web-composer", "web-prosemirror"):
+            with self.subTest(control=control):
+                try:
+                    self.fixture("set", control, text="  ")
+                    lease = self.editable_lease(control)
+                    self.fixture("select", control, start=1, length=0)
+                    self.assertEqual(self.bridge.show_cursor(
+                        lease, 1, CursorFrame("listening", "第一句", "")
+                    ), "accepted", self.bridge.context_status())
+                    self.assertEqual(self.bridge.context_status()["screenMode"], "panel-only")
+                    self.wait_text("browser-text.json", control[4:], "  ")
+                    self.assertEqual(self.bridge.submit(lease, str(uuid4()), "第一句"),
+                                     "accepted", self.bridge.context_status())
+                    self.wait_text("browser-text.json", control[4:], " 第一句 ")
+                    # Continue the same recording after the first stable final.
+                    self.assertEqual(self.bridge.show_cursor(
+                        lease, 2, CursorFrame("listening", "第二句", "")
+                    ), "accepted", self.bridge.context_status())
+                    self.assertEqual(self.bridge.submit(lease, str(uuid4()), "第二句🙂"),
+                                     "accepted", self.bridge.context_status())
+                    self.wait_text("browser-text.json", control[4:], " 第一句第二句🙂 ")
+                    self.bridge.clear_cursor(lease)
+                finally:
+                    self.fixture("focus", "first")
+
+    def test_rich_editor_readonly_and_cross_editor_focus(self):
+        controls = ("web-codemirror", "web-composer", "web-prosemirror", "web-css")
+        for control in controls:
+            with self.subTest(control=control):
+                try:
+                    self.fixture("set", control, text="保留原文")
+                    lease = self.editable_lease(control)
+                    self.fixture("readonly", control, enabled=True)
+                    self.assertFalse(self.bridge.valid(lease))
+                    self.assertEqual(self.bridge.submit(lease, str(uuid4()), "不得输入"), "stale")
+                    self.wait_text("browser-text.json", control[4:], "保留原文")
+                    self.fixture("readonly", control, enabled=False)
+                    lease = self.editable_lease(control)
+                    self.fixture("focus", "web-first")
+                    self.assertFalse(self.bridge.valid(lease))
+                    self.assertEqual(self.bridge.submit(lease, str(uuid4()), "不得跨框"), "stale")
+                    self.wait_text("browser-text.json", control[4:], "保留原文")
+                finally:
+                    self.fixture("readonly", control, enabled=False)
+                    self.fixture("focus", "first")
+
+    def test_empty_rich_editor_cancel_and_long_final(self):
+        for control in ("web-css", "web-paragraph", "web-codemirror", "web-composer", "web-prosemirror"):
+            with self.subTest(control=control):
+                try:
+                    self.fixture("set", control, text="")
+                    lease = self.editable_lease(control)
+                    self.assertEqual(self.bridge.show_cursor(
+                        lease, 1, CursorFrame("listening", "取消这段预览", "")
+                    ), "accepted", self.bridge.context_status())
+                    self.bridge.clear_cursor(lease)
+                    # Empty nested paragraphs may expose a structural newline.
+                    self.assertEqual(self.read("browser-text.json")[control[4:]].strip(), "")
+                    lease = self.editable_lease(control)
+                    commit, text = str(uuid4()), "长句中文与 English🙂。" * 8
+                    deadline = time.monotonic() + 20
+                    while True:
+                        result = self.bridge.submit(lease, commit, text)
+                        if result != "deferred" or time.monotonic() >= deadline:
+                            break
+                        time.sleep(0.02)
+                    self.assertEqual(result, "accepted", self.bridge.context_status())
+                    self.wait_text("browser-text.json", control[4:], text)
+                    self.assertEqual(self.bridge.submit(lease, commit, text), "accepted")
+                    self.wait_text("browser-text.json", control[4:], text)
+                    self.bridge.clear_cursor(lease)
+                finally:
+                    self.fixture("focus", "first")
+
     def test_first_panel_show_keeps_caret_placement_and_focus(self):
         lease = self.editable_lease("first")
         first = None
