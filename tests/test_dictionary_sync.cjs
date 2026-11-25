@@ -281,7 +281,7 @@ async function run() {
   await js(input, 'document.getElementById("hotwords-refresh").click()');
   await wait(
     input,
-    'document.querySelector(\'#hotwords-personal [data-word="人工智能"] input[type=number]\')?.value==="3"'
+    'document.querySelector(\'#hotwords-personal [data-word="人工智能"] input[type=number]\')?.value==="3" && !document.getElementById("hotwords-import").disabled'
   );
   // Import merges matching identities atomically and never changes the global switch.
   const imported = [

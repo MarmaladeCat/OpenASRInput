@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..'),
   tmp = fs.mkdtempSync(path.join(root, 'test-results', 'key-ui-'));
 app.setPath('userData', tmp);
 app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {});
 if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'x11');
 let win, child;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,7 +53,9 @@ async function run() {
     'document.getElementById("admin-key").value="test-admin-password";document.getElementById("connect").click()'
   );
   await wait('!document.getElementById("workspace").hidden');
-  assert.equal(await js('document.querySelectorAll("#admin-nav [role=tab]").length'), 6);
+  await js(`const control = document.querySelector('[data-language-select]');
+    control.value = 'zh-CN'; control.dispatchEvent(new Event('change'));`);
+  assert.equal(await js('document.querySelectorAll("#admin-nav [role=tab]").length'), 7);
   await js('document.getElementById("tab-downstream").click()');
   await js(
     'document.getElementById("key-title").value="测试输入法";document.getElementById("key-form").requestSubmit()'

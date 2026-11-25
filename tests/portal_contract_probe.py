@@ -89,14 +89,17 @@ async def probe(url):
                 controller.toggle()
                 controller.take_effects()
                 descriptor = await workflow.create_session()
-                assert descriptor["capabilities"] == profile["capabilities"]
+                if profile["capabilities"].get("discoveryPending"):
+                    assert descriptor["capabilities"]["discoveryPending"] is False
+                else:
+                    assert descriptor["capabilities"] == profile["capabilities"]
                 generation = controller.generation
                 assert controller.bind_session(generation, descriptor["sessionId"])
                 async with workflow.stream(descriptor) as stream:
                     controller.on_event(generation, stream.ready_event)
                     controller.take_effects()
                     await stream.send_pcm(b"\x01\x00" * 3200)
-                    if profile["capabilities"]["recognition"]["preview"]["phase"] == "during_capture":
+                    if descriptor["capabilities"]["recognition"]["preview"]["phase"] == "during_capture":
                         preview = await asyncio.wait_for(stream.receive(), 5)
                         assert preview["type"] == "transcript.partial", preview
                         controller.on_event(generation, preview)
