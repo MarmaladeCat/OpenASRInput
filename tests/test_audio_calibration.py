@@ -384,7 +384,9 @@ class ReplayTests(PortalFixture, unittest.IsolatedAsyncioTestCase):
         self.end_mode = "stall"
         self.timeout_ms = 30
         started = time.monotonic()
-        with self.assertRaises(asyncio.TimeoutError):
+        # Before Python 3.11, asyncio and built-in timeouts are distinct. Either
+        # the outer wait_for or the stream's deadline can expire first.
+        with self.assertRaises((TimeoutError, asyncio.TimeoutError)):
             await recognize(self.client, tone(seconds=0.02))
         self.assertLess(time.monotonic() - started, 0.5)
 
