@@ -1,8 +1,8 @@
-# OpenASRInput 1.2.0 release notes
+# OpenASRInput 1.2.1 release notes
 
 **English** | [简体中文](release.zh-CN.md)
 
-Product and package versions are 1.2.0; public recognition protocol remains v1. Documentation is English-first with linked Chinese counterparts.
+Product and package versions are 1.2.1; public recognition protocol remains v1. Documentation is English-first with linked Chinese counterparts.
 
 ## Capabilities
 
@@ -15,11 +15,11 @@ Product and package versions are 1.2.0; public recognition protocol remains v1. 
 
 Input requires [OpenASRPortal](https://github.com/MarmaladeCat/OpenASRPortal), locally or remotely. [Download Portal](https://github.com/MarmaladeCat/OpenASRPortal/releases) and follow its [configuration guide](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/user-guide.md). The Input release page is the intended home of combined Input + Portal installers.
 
-Standalone packages use `OpenASRInput_1.2.0_linux_amd64.deb`, `OpenASRInput_1.2.0_linux_arm64.deb`, or `OpenASRInput_1.2.0_windows_amd64.msi`. Combined packages append the included Portal version: `OpenASRInput_1.2.0_windows_amd64_OpenASRPortal_1.2.0.msi`, or `OpenASRInput_1.2.0_linux_<architecture>_OpenASRPortal_1.2.0.deb`. The Linux combined DEB owns both applications as `openasrinput-portal`; APT handles installation, replacement and removal. Packages include private Python; Linux still needs the desktop's input framework.
+Standalone packages use `OpenASRInput_1.2.1_linux_amd64.deb`, `OpenASRInput_1.2.1_linux_arm64.deb`, or `OpenASRInput_1.2.1_windows_amd64.msi`. Combined packages append the included Portal version: `OpenASRInput_1.2.1_windows_amd64_OpenASRPortal_1.2.1.msi`, or `OpenASRInput_1.2.1_linux_<architecture>_OpenASRPortal_1.2.1.deb`. The Linux combined DEB owns both applications as `openasrinput-portal`; APT handles installation, replacement and removal. Packages include private Python; Linux still needs the desktop's input framework.
 
 GitHub Release attachments contain only packages and an exact `filename.sha256` companion for each, with one checksum record. Read the [user guide](user-guide.md) and [installation guide](installation.md) online. Local source builds retain documentation archives, manifest.json, and SHA256SUMS for the complete collected directory. Build manifests are not platform certification.
 
-## Changes in 1.2.0
+## Recognition and settings
 
 Ready waiting now covers Portal's queue/initialization budget, with bounded 60-second prebuffering. All launch modes use the same identity-scoped OpenASR data root; package activation state lives beside configuration.
 
@@ -29,7 +29,7 @@ Local settings pages have independent, server-enforced lifetimes: 20 minutes by 
 
 Settings use an English/Chinese language dropdown and retain in-progress form values when switching. Portal's combined management UI adds inline upstream editing, panel-local connection results, and proxy availability/latency testing.
 
-Combined installers include Input 1.2.0 and independently versioned Portal 1.2.0 with genuine Bailian/Soniox streaming, Boson AI Higgs STT and per-upstream HTTP/HTTPS proxy selection. Boson uploads the complete round and returns text after recording stops, without local silence segmentation or word-by-word previews. The Input protocol remains v1.
+Combined installers include Input 1.2.1 and independently versioned Portal 1.2.1 with genuine Bailian/Soniox streaming, Boson AI Higgs STT and per-upstream HTTP/HTTPS proxy selection. Boson uploads the complete round and returns text after recording stops, without local silence segmentation or word-by-word previews. The Input protocol remains v1.
 
 Windows x64 and Linux amd64/ARM64 combined installers, fixed per-user configuration beneath the OpenASR root, legacy migration, setup-on-demand after installation, and upper-right Chinese/English page switching are described in [installation.md](installation.md).
 
