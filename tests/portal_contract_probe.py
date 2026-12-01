@@ -89,6 +89,12 @@ async def probe(url):
                 controller.toggle()
                 controller.take_effects()
                 descriptor = await workflow.create_session()
+                if profile["provider"] == "deepseek_asr":
+                    assert descriptor["limits"]["maxRecordingMs"] == 120000
+                    assert descriptor["capabilities"]["recognition"]["preview"] == {
+                        "supported": False, "phase": "none"}
+                    assert not descriptor["capabilities"]["hotwords"]["supported"]
+                    assert not descriptor["capabilities"]["tokenUsage"]
                 if profile["capabilities"].get("discoveryPending"):
                     assert descriptor["capabilities"]["discoveryPending"] is False
                 else:

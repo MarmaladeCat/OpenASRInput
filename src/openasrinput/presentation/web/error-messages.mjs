@@ -1,4 +1,6 @@
 export const errorMessages = {
+  'DeepSeek 音频文件超过 8 MiB 上限': 'The DeepSeek audio file exceeds the 8 MiB limit',
+  'DeepSeek 上传或识别超时，请稍后重试': 'DeepSeek upload or recognition timed out. Try again later.',
   '已录音频超过此配置的有效上限，请重新开始较短录音': 'Recorded audio exceeds this profile’s effective limit. Start a shorter recording.',
   '上游识别结果身份、顺序或定稿状态无效': 'Invalid upstream result identity, order, or finalization state',
   '录音超过本轮有效上限': 'Recording exceeds this session’s effective limit',

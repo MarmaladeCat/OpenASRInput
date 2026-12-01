@@ -34,6 +34,12 @@ Ordinary dictation needs the **Portal HTTP(S) address and client ASR key**. Exam
 
 Voice editing of selected text also needs a separate text-model card. Portal recognizes the spoken command, then **selection and instruction** are sent to that card's text model. Cloud ASR keys stay in Portal; text-model keys stay in Input. They are not interchangeable.
 
+### 1.4 DeepSeek speech recognition
+
+In Portal's upstream settings, add **DeepSeek · Speech recognition** and enter a DeepSeek API key; see the [DeepSeek setup guide](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/deepseek-api-setup.md). In Input, refresh the Portal profiles and choose that profile, or follow Portal's default. Keep the Portal client key in Input's connection card.
+
+DeepSeek returns complete text after recording stops, with automatic language detection and no live preview or session hotwords. Input uses the negotiated **120-second** recording limit, including pre-ready capture and final audio tails. Wait for the result before starting another round. Esc before submission discards the recording without a DeepSeek request; cancellation after submission cannot guarantee a cloud refund.
+
 ## 2. Installation and configuration
 
 ### 2.1 Choose and verify a package

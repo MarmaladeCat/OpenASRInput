@@ -155,6 +155,14 @@ async function run() {
             {
               id: 'sse', title: '文件 SSE', provider: 'openai_file',
               capabilities: { partialResults: true, recognition: { preview: { phase: 'after_audio_end' } } }
+            },
+            {
+              id: 'deepseek', title: 'DeepSeek', provider: 'deepseek_asr',
+              capabilities: {
+                recognition: { preview: { phase: 'none' } },
+                limits: { maxRecordingMs: 120000 },
+                hotwords: { supported: false, mode: 'none', note: 'DeepSeek ASR 接口不支持会话级热词增强' }
+              }
             }
           ]
         })
@@ -324,7 +332,7 @@ async function run() {
   assert.equal(await js('document.getElementById("page-text-edit").hidden'), true);
   assert.equal(await js('document.querySelector("#model-card-list [name=apiKey]").value'), '');
   await js('document.getElementById("portal-test").click()');
-  await wait('document.getElementById("profile-list").children.length === 5');
+  await wait('document.getElementById("profile-list").children.length === 6');
   assert.equal(await js('document.getElementById("profile-id")'), null);
   assert.match(
     await js('document.querySelector("#profile-list .profile-card").textContent'),
@@ -335,9 +343,12 @@ async function run() {
   const profilesText = await js('document.getElementById("profile-list").textContent');
   for (const text of ['预览时机未知', '录音中预览', '停止后识别', '停止后逐步出字'])
     assert.ok(profilesText.includes(text), text);
+  assert.ok(profilesText.includes('120'));
+  assert.ok(profilesText.includes('DeepSeek'));
   await require('./language_ui.cjs').language(window, 'en');
   assert.ok(await js('document.getElementById("profile-list").textContent.includes("Preview timing unknown")'));
   assert.ok(await js('document.getElementById("profile-list").textContent.includes("Incremental text after stopping")'));
+  assert.ok(await js('document.getElementById("profile-list").textContent.includes("Recording limit: 120 s")'));
   await require('./language_ui.cjs').language(window, 'zh-CN');
   await js('document.querySelectorAll("#profile-list .profile-card button")[2].click()');
   await js('document.getElementById("save").click()');
@@ -364,6 +375,9 @@ async function run() {
   assert.ok(await js('document.getElementById("runtime-status").textContent.includes("停止后识别")'));
   await require('./language_ui.cjs').language(window, 'en');
   assert.ok(await js('document.getElementById("runtime-status").textContent.includes("Recording limit: 60 s")'));
+  fs.writeFileSync(statusPath, JSON.stringify({updatedAt: Date.now() / 1000,
+    running: true, state: 'listening', previewPhase: 'none', recordingLimitMs: 120000}));
+  await wait('document.getElementById("runtime-status").textContent.includes("Recording limit: 120 s")');
   fs.rmSync(statusPath);
   await require('./language_ui.cjs').language(window, 'zh-CN');
   assert.equal(saved.textEdit.apiKey, 'text-fixture-secret');

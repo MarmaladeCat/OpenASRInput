@@ -1,5 +1,7 @@
 // Nested positions contain authored messages; other placeholders are opaque user data.
 export const dynamicMessages = {
+  'DeepSeek ASR 接口不支持会话级热词增强':
+    'The DeepSeek ASR API does not support session hotwords',
   '权重 {0}': 'Weight {0}',
   已在热词表中: 'Already in dictionary',
   候选词: 'Candidate',

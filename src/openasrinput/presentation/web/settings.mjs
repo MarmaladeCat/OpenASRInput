@@ -353,6 +353,12 @@ function renderProfiles() {
       profile.note ||
       `${profile.id} · ${profile.provider} · ${preview}`;
     details.append(title, note);
+    const limit = profile.capabilities?.limits?.maxRecordingMs;
+    if (Number.isFinite(limit) && limit > 0) {
+      const duration = document.createElement('p');
+      duration.textContent = `录音上限 ${limit / 1000} 秒`;
+      details.append(duration);
+    }
     const button = document.createElement('button');
     button.textContent = selected ? '已选择' : '使用此配置';
     button.setAttribute('aria-pressed', String(selected));

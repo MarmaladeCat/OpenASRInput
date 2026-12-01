@@ -34,6 +34,12 @@ Input 负责录音、显示预览和向光标所在位置提交文字。Portal �
 
 选区语音修改还需独立的文本模型卡：语音指令先经过 Portal 识别，再把**选区文字与指令**送给卡片指定的文本模型。云 ASR Key 留在 Portal，文本模型 Key 留在 Input 模型卡，两者不能混用。
 
+### 1.4 DeepSeek 语音识别
+
+在 Portal 上游设置中新增 **DeepSeek · 语音识别**并填写 DeepSeek API Key，详见 [DeepSeek 接入指南](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/deepseek-api-setup.zh-CN.md)。在 Input 刷新 Portal 档案后选择此配置，或跟随 Portal 默认；Input 连接卡仍填写 Portal 客户端 Key。
+
+DeepSeek 在停止录音后返回完整文字，自动识别语种，没有录音中预览和会话热词。Input 遵守协商的 **120 秒**上限，包含 ready 前采集和停止尾帧；等待结果后再开始下一轮。提交前按 Esc 会丢弃录音且不请求 DeepSeek，提交后取消不能保证云端退款。
+
 ## 2. 安装与配置
 
 ### 2.1 选择安装包并核对下载

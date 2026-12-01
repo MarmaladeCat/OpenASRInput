@@ -21,6 +21,8 @@ GitHub Release attachments contain only packages and an exact `filename.sha256` 
 
 ## Recognition and settings
 
+Input supports Portal's DeepSeek Speech to Text profile, with a negotiated 120-second recording limit and complete text after stopping. Configure the DeepSeek API key in Portal; Input keeps its Portal client key. There is no live preview or session-hotword support for this upstream. See [the user guide](user-guide.md#14-deepseek-speech-recognition).
+
 Ready waiting now covers Portal's queue/initialization budget, with bounded 60-second prebuffering. All launch modes use the same identity-scoped OpenASR data root; package activation state lives beside configuration.
 
 The round limit is the smaller of 295 seconds and the negotiated profile limit, including capture before Portal is ready and stop-time tails. Creation/ready snapshots are checked; oversized prebuffer is rejected before upload. Finalization updates an already-pending receive deadline. Settings show the actual preview timing and active recording limit; ordered public finals remain one-time native commits.
