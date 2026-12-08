@@ -84,7 +84,7 @@ Repeat with a shorter negotiated profile limit: creation/ready snapshots must ma
 Package check example, after building the matching target:
 
 ```bash
-python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.2.1_amd64.deb
+python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.3.0_amd64.deb
 ```
 
 ## Result rules

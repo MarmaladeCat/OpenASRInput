@@ -2,11 +2,11 @@
 
 [English](installation.md) | **简体中文**
 
-本页说明 Input 1.2.1 安装及 Input 1.2.1 + Portal 1.2.1 组合安装包，各组件保持独立产品版本。
+本页说明 Input 1.3.0 安装及 Input 1.3.0 + Portal 1.3.0 组合安装包，各组件保持独立产品版本。
 
 ## 选择安装方式
 
-- **Input + Portal 合体安装**：Windows x64 为一个 MSI；Linux amd64/ARM64 为内置两个应用及私有运行时的单个 DEB，计划放在 [Input Release 下载页](https://github.com/MarmaladeCat/OpenASRInput/releases)。Windows 保持勾选 Portal；Linux 用图形包管理器打开 DEB，或运行 `sudo apt install ./OpenASRInput_1.2.1_linux_amd64_OpenASRPortal_1.2.1.deb`（ARM64 将 `amd64` 换为 `arm64`）。发行版依赖可能需要联网下载。
+- **Input + Portal 合体安装**：Windows x64 为一个 MSI；Linux amd64/ARM64 为内置两个应用及私有运行时的单个 DEB，计划放在 [Input Release 下载页](https://github.com/MarmaladeCat/OpenASRInput/releases)。Windows 保持勾选 Portal；Linux 用图形包管理器打开 DEB，或运行 `sudo apt install ./OpenASRInput_1.3.0_linux_amd64_OpenASRPortal_1.3.0.deb`（ARM64 将 `amd64` 换为 `arm64`）。发行版依赖可能需要联网下载。
 - **仅安装 Input**：已有 Portal 时可使用独立包。[Portal 项目](https://github.com/MarmaladeCat/OpenASRPortal)、[下载页](https://github.com/MarmaladeCat/OpenASRPortal/releases) 和 [配置手册](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/user-guide.zh-CN.md) 说明部署步骤。Input 需要可用的本机或远程 Portal 才能识别。
 
 同时下载安装包及其同名 `文件名.sha256`。每份校验文件只包含对应安装包的一行记录；Linux 执行 `sha256sum -c 文件名.sha256`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256` 对照该记录。
@@ -40,7 +40,7 @@ Windows 维护与卸载使用登记的实际程序目录，也支持自定义安
 
 ### 清理旧 Input 目录
 
-在“连接与关于”核对实际配置路径、确认 1.2.1 的卡片和设置正常，并退出旧 Input 实例后，可删除这些旧默认位置：Windows `%APPDATA%\OpenASRInput`；Linux `${XDG_CONFIG_HOME:-$HOME/.config}/openasrinput` 与 `/var/lib/openasr/input/<uid>`。若 `OPENASRINPUT_CONFIG` 或已登记的自定义安装路径仍指向其中某处，它仍是有效目录，不能只凭旧名称判定无用。
+在“连接与关于”核对实际配置路径、确认 1.3.0 的卡片和设置正常，并退出旧 Input 实例后，可删除这些旧默认位置：Windows `%APPDATA%\OpenASRInput`；Linux `${XDG_CONFIG_HOME:-$HOME/.config}/openasrinput` 与 `/var/lib/openasr/input/<uid>`。若 `OPENASRINPUT_CONFIG` 或已登记的自定义安装路径仍指向其中某处，它仍是有效目录，不能只凭旧名称判定无用。
 
 要全新安装，先将需要的设置另存备份，再于首次启动前清除已确认的旧默认目录，否则一次性迁移可能恢复旧设置。当前安装的 `/var/lib/OpenASR/input/<uid>` 或 `%ProgramData%\OpenASR\input\<SID>` 应保留，Linux 路径区分大小写。包管理器维护的 `/usr`、`/etc` 文件及 `/run/user` 临时 socket 属于系统集成，不是过时配置备份。
 
