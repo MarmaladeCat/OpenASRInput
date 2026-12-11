@@ -6,7 +6,15 @@ export const messages = {
   ...dynamicMessages,
   'OpenASRInput · 设置': 'OpenASRInput · Settings',
   设置: 'Settings',
-  让语音输入适合你的工作方式: 'Make voice input fit the way you work',
+  返回外观设置: 'Back to appearance settings',
+  设置服务: 'Settings API',
+  '本机设置服务的 HTTP 往返耗时，不代表语音识别时延。':
+    'HTTP round-trip time to the local settings service, not speech recognition latency.',
+  设置服务不可用: 'Settings API unavailable',
+  输入服务状态未知: 'Input service status unknown',
+  无法读取输入服务状态: 'Cannot read input service status',
+  '与 OPENASRINPUT_SOCKET 保持一致，下次启动输入服务时生效。':
+    'Match OPENASRINPUT_SOCKET. Applies when the input service next starts.',
   设置分类: 'Settings categories',
   外观: 'Appearance',
   麦克风: 'Microphone',

@@ -8,6 +8,8 @@ Input 需要本机或远程 [OpenASRPortal](https://github.com/MarmaladeCat/Open
 
 ## 识别与设置
 
+设置页面采用侧栏、紧凑工具栏和分组卡片，统一亮暗主题。点击标志返回外观页且保留未保存编辑；窄屏导航区继续显示版本和输入服务状态。工具栏实测本机设置 API 的 HTTP 往返耗时，与 Portal 识别时延区分。状态查询失败时显示输入服务状态未知，恢复后重新显示实际状态。
+
 Input 支持 Portal 的 DeepSeek 语音识别档案，协商 120 秒录音上限，停止后返回完整文字。DeepSeek API Key 配置在 Portal，Input 仍使用 Portal 客户端 Key；该上游没有录音中预览或会话热词。详见[使用手册](user-guide.zh-CN.md#14-deepseek-语音识别)。
 
 录音轮次使用 295 秒与协商档案上限的较小值，包括 Portal 就绪前采集和停止尾帧。核对创建／ready 快照，超限预缓存在上传前拒绝。收尾会更新已等待中的 receive 截止时间。设置显示真实预览时机和当前录音上限，有序公共 final 仍只提交原生目标一次。

@@ -21,6 +21,8 @@ GitHub Release attachments contain only packages and an exact `filename.sha256` 
 
 ## Recognition and settings
 
+Settings use a sidebar, compact toolbar and grouped cards with consistent light/dark themes. The logo returns to Appearance without discarding edits; version and input-service status stay in the navigation area on narrow screens. The toolbar measures the local settings API's HTTP round trip, separately from Portal recognition latency. If status polling fails, the page marks input-service status as unknown until it recovers.
+
 Input supports Portal's DeepSeek Speech to Text profile, with a negotiated 120-second recording limit and complete text after stopping. Configure the DeepSeek API key in Portal; Input keeps its Portal client key. There is no live preview or session-hotword support for this upstream. See [the user guide](user-guide.md#14-deepseek-speech-recognition).
 
 Ready waiting now covers Portal's queue/initialization budget, with bounded 60-second prebuffering. All launch modes use the same identity-scoped OpenASR data root; package activation state lives beside configuration.

@@ -194,6 +194,10 @@ async function run() {
       cwd: root,
       env: {
         ...process.env,
+        HOME: temporary,
+        XDG_CONFIG_HOME: path.join(temporary, 'config'),
+        XDG_DATA_HOME: path.join(temporary, 'data'),
+        OPENASR_DATA_ROOT: path.join(temporary, 'openasr'),
         PYTHONPATH: packageRoot ? '' : path.join(root, 'src'),
         ...(packageRoot
           ? { OPENASRINPUT_APP_ROOT: path.join(packageRoot, 'usr/lib/openasrinput') }
@@ -373,6 +377,22 @@ async function run() {
     running: true, state: 'listening', previewPhase: 'none', recordingLimitMs: 60000}));
   await wait('document.getElementById("runtime-status").textContent.includes("录音上限 60 秒")');
   assert.ok(await js('document.getElementById("runtime-status").textContent.includes("停止后识别")'));
+  assert.equal(await js('document.getElementById("daemon-dot").classList.contains("running")'), true);
+  assert.match(await js('document.getElementById("settings-latency").textContent'), /设置服务 · \d+ ms/);
+  // A failed status poll must revoke the stale green "running" indicator.
+  await js(`globalThis.realFetch = fetch;
+    globalThis.fetch = (url, ...args) => url === '/api/status'
+      ? Promise.reject(new Error('disposable status outage'))
+      : realFetch(url, ...args); undefined;`);
+  await wait('document.getElementById("daemon-state").textContent === "输入服务状态未知"');
+  assert.equal(await js('document.getElementById("daemon-dot").classList.contains("running")'), false);
+  assert.equal(await js('document.getElementById("settings-latency").dataset.tone'), 'error');
+  assert.equal(await js('document.getElementById("runtime-status").textContent'), '无法读取输入服务状态');
+  assert.equal(await js('document.getElementById("framework-status").textContent'), '无法读取输入服务状态');
+  assert.equal(await js('document.getElementById("panel-live-status").textContent'), '无法读取输入服务状态');
+  await js('globalThis.fetch = realFetch; undefined');
+  await wait('document.getElementById("daemon-dot").classList.contains("running")');
+  assert.equal(await js('document.getElementById("settings-latency").dataset.tone'), '');
   await require('./language_ui.cjs').language(window, 'en');
   assert.ok(await js('document.getElementById("runtime-status").textContent.includes("Recording limit: 60 s")'));
   fs.writeFileSync(statusPath, JSON.stringify({updatedAt: Date.now() / 1000,
@@ -596,6 +616,16 @@ async function run() {
   await wait('document.getElementById("feedback")?.textContent === "设置已载入。"');
   assert.equal(await js('document.getElementById("settings-timeout").value'), '1');
   assert.notDeepEqual(await sessionInfo(), beforeReload);
+  assert.deepEqual(rendererErrors, []);
+  await field('settings-timeout', '0');
+  await js('document.getElementById("save").click()');
+  await wait('document.getElementById("dirty-indicator").hidden && !document.getElementById("save").disabled');
+  await field('portal-url', 'http://127.0.0.1:19876');
+  await js('document.getElementById("tab-runtime").click(); document.getElementById("settings-home").click()');
+  assert.equal(await js('document.getElementById("page-appearance").hidden'), false);
+  assert.equal(await js('document.getElementById("portal-url").value'), 'http://127.0.0.1:19876');
+  assert.equal(await js('document.getElementById("dirty-indicator").hidden'), false);
+  await require('./settings_layout.cjs').verifyLayout(window);
   assert.deepEqual(rendererErrors, []);
   console.log(
     'PASS settings UI: navigation, themes, save/reload, Portal profiles, secrets, audio, hotwords; session default/zero/change/reload/expiry/reopen'

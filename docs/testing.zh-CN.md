@@ -23,6 +23,8 @@ python scripts/test.py run --suite ui
 实际应用运行仍使用自己的运行时。每次 run 在本产品 test-results/functional/ 下产生新的报告与日志。
 `--case <ID>` 可以定位单项，不能用单项通过代表整个产品通过。
 
+`settings-workflow` UI 用例检查返回外观页不丢草稿、状态轮询失败与恢复、设置 API 耗时。布局辅助测试覆盖全部七类页面的中英文、亮暗模式、桌面宽度、360 像素窄屏和 150% 浏览器缩放，包含 1280×720 短窗口；检查选中标签的四边均位于滚动视口内，以及返回外观、重新载入和保存按钮的聚焦及中心点命中。每次在 `test-results/settings-layout-*/` 新目录保存布局测量和带 SHA256 索引的外观、Portal、输入与快捷键截图。浏览器缩放不代表原生混合 DPI 验收。
+
 ### Windows 编辑器兼容性
 
 `windows-native` 包含实际 TextBox/RichTextBox/WebView2 操作、已有文字光标时注入 Shift+Space 发起录音请求、在名为 `POWERPNT` 的可丢弃夹具中运行同样控件（`native-office-controls`），以及无桌面的目标/原生选区规则（`native-target-rules`）。同名夹具用于发现按整个进程误选输入路径的问题，不是 Microsoft Office。规则测试覆盖可选接口异常、位置缺失、Office 原生文字选区回退、明确只读拒绝、焦点切换、Unicode 范围替换与写入异常。

@@ -116,6 +116,8 @@ Appearance updates running panels after saving. Microphone/Portal/text-model cha
 
 ### 3.2 Appearance
 
+Use the sidebar categories to switch pages; the top-left logo returns to Appearance and keeps unsaved edits. On narrow screens, categories scroll horizontally. The navigation area shows the Input version and input-service state. The toolbar's **Settings API** time measures a local HTTP round trip, not Portal availability or recognition speed; use the Portal card's connection test for that connection.
+
 Settings-page and input-panel themes are independent. Both offer GitHub, Material, Nord, Rosé Pine, and light/dark modes. Darkening the webpage does not necessarily change the panel.
 
 | Setting                    | Selection guidance                                                                                     |

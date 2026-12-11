@@ -23,6 +23,8 @@ python scripts/test.py run --suite ui
 The application still uses its own runtime. Each run creates new reports/logs under test-results/functional/.
 `--case <ID>` selects a case, not whole-product acceptance.
 
+The `settings-workflow` UI case checks home navigation without draft loss, status-poll failure/recovery, and settings API timing. Its layout helper checks all seven categories in English/Chinese, light/dark, at desktop and 360-pixel narrow widths and 150% browser zoom, including a short 1280×720 window. It checks the selected tab's four edges against the scroll viewport and focus/center-point hit testing for Home, Reload and Save. Fresh `test-results/settings-layout-*/` directories retain layout measurements and SHA256-indexed screenshots of Appearance, Portal and Input/Shortcuts. Browser zoom is not native mixed-DPI acceptance.
+
 ### Windows editor compatibility
 
 `windows-native` includes actual TextBox/RichTextBox/WebView2 journeys, injected Shift+Space start requests with a text caret, the same controls in a `POWERPNT`-named disposable fixture (`native-office-controls`), and headless target/native-range rules (`native-target-rules`). The named fixture catches process-wide misrouting; it is not Microsoft Office. Headless rules cover optional-provider failures, missing geometry, native Office selection fallback, explicit read-only rejection, focus changes, Unicode range replacement, and ambiguous setters.

@@ -8,6 +8,7 @@ import { SettingsSession } from './settings-session.mjs';
 const byId = (id) => document.getElementById(id);
 const settingsSession = new SettingsSession(expireSettings);
 let statusTimer;
+let statusPending = false;
 let config,
   revision,
   configPath,
@@ -112,6 +113,8 @@ function api(path, method = 'GET', body) {
 
 function expireSettings() {
   clearInterval(statusTimer);
+  byId('settings-home').disabled = true;
+  byId('settings-latency').textContent = '设置页面已过期';
   calibration?.dispose();
   for (const element of document.querySelectorAll('.settings-layout, footer')) {
     element.inert = true;
@@ -183,18 +186,9 @@ function preview() {
   const options = appearance(),
     theme = themes.find((item) => item.id === options.theme);
   if (!theme) return;
-  const pageTheme = themes.find((item) => item.id === byId('settings-theme').value);
   const pageMode = byId('settings-color-mode').value;
-  for (const [key, value] of Object.entries(pageTheme[pageMode])) {
-    document.documentElement.style.setProperty('--' + key, value);
-  }
-  document.documentElement.style.colorScheme = pageMode;
-  document.documentElement.style.setProperty(
-    '--on-accent',
-    pageMode === 'dark' ? pageTheme.dark.background : '#fff'
-  );
-  byId('theme-name').textContent = theme.title;
-  byId('theme-description').textContent = theme.description;
+  document.documentElement.dataset.theme = byId('settings-theme').value;
+  document.documentElement.dataset.mode = pageMode;
   byId('width-value').textContent = options.width + ' px';
   byId('radius-value').textContent = options.radius + ' px';
   byId('gain-value').textContent = Number(byId('gain').value).toFixed(2) + '×';
@@ -232,6 +226,7 @@ function showPage(page, focus = true) {
     byId('page-' + tab.dataset.page).hidden = !active;
     if (active && focus) tab.focus();
   });
+  revealActiveTab();
   byId('settings-body').scrollTop = 0;
   if (page === 'appearance') preview();
 }
@@ -421,8 +416,13 @@ async function save() {
 }
 
 async function refreshStatus() {
+  if (statusPending || settingsSession.expired) return;
+  statusPending = true;
   try {
+    const started = performance.now();
     const status = await api('status');
+    byId('settings-latency').textContent = `设置服务 · ${Math.round(performance.now() - started)} ms`;
+    byId('settings-latency').dataset.tone = '';
     byId('framework-status').textContent =
       `当前后端：${status.running ? status.inputFramework || '原生桥接' : '未运行'}` +
       (status.frameworkRestartRequired ? ' · 配置已更改，请执行 openasrinput start' : '') +
@@ -499,9 +499,45 @@ async function refreshStatus() {
       )
       .join('\n');
   } catch (error) {
+    if (settingsSession.expired) return;
+    byId('settings-latency').textContent = '设置服务不可用';
+    byId('settings-latency').dataset.tone = 'error';
+    byId('daemon-dot').classList.remove('running');
+    byId('daemon-state').textContent = '输入服务状态未知';
+    for (const id of ['runtime-status', 'framework-status', 'panel-live-status'])
+      byId(id).textContent = '无法读取输入服务状态';
     byId('runtime-error').textContent = error.message;
+  } finally {
+    statusPending = false;
   }
 }
+
+byId('settings-home').onclick = () => {
+  if (!settingsSession.expired) showPage('appearance');
+};
+const compactNavigation = window.matchMedia('(max-width: 760px)');
+function revealActiveTab() {
+  const navigation = byId('settings-nav');
+  const active = navigation.querySelector('[aria-selected="true"]');
+  if (!active) return;
+  const viewport = navigation.getBoundingClientRect();
+  const item = active.getBoundingClientRect();
+  // Scroll only the navigation viewport, without moving the document or its footer.
+  const right = viewport.left + navigation.clientWidth;
+  const bottom = viewport.top + navigation.clientHeight;
+  if (item.left < viewport.left) navigation.scrollLeft -= viewport.left - item.left;
+  else if (item.right > right) navigation.scrollLeft += item.right - right;
+  if (item.top < viewport.top) navigation.scrollTop -= viewport.top - item.top;
+  else if (item.bottom > bottom) navigation.scrollTop += item.bottom - bottom;
+}
+function updateNavigation() {
+  byId('settings-nav').setAttribute(
+    'aria-orientation', compactNavigation.matches ? 'horizontal' : 'vertical'
+  );
+  revealActiveTab();
+}
+compactNavigation.addEventListener('change', updateNavigation);
+updateNavigation();
 
 const tabs = [...document.querySelectorAll('#settings-nav [role=tab]')];
 tabs.forEach((tab, index) => {

@@ -10,23 +10,24 @@
   <body>
     <div class="settings-shell">
       <header class="settings-header">
-        <img
-          class="brand-mark"
-          src="/branding/logo.svg"
-          alt="OpenASRInput"
-          width="38"
-          height="38"
-        />
+        <button id="settings-home" class="brand-home" type="button" aria-label="返回外观设置">
+          <img
+            class="brand-mark"
+            src="/branding/logo.svg"
+            alt="OpenASRInput"
+            width="38"
+            height="38"
+          />
+        </button>
         <div>
           <h1>设置 <span>OpenASRInput</span></h1>
-          <p>让语音输入适合你的工作方式</p>
         </div>
         <div class="header-actions">
+          <span id="settings-latency" class="connection-latency" title="本机设置服务的 HTTP 往返耗时，不代表语音识别时延。">设置服务 · —</span>
           <select class="language-switch" data-language-select aria-label="Language / 语言" translate="no">
             <option value="zh-CN" lang="zh-CN">中文</option>
             <option value="en" lang="en">English</option>
           </select>
-          <span class="version">v1.3.0</span>
         </div>
       </header>
       <section id="settings-expired" class="section" tabindex="-1" role="status" hidden>
@@ -34,6 +35,7 @@
         <p>浏览器未自动关闭时，可手动关闭此标签页。重新执行 openasrinput settings 打开新的设置会话。</p>
       </section>
       <div class="settings-layout">
+        <aside class="settings-sidebar">
         <nav id="settings-nav" role="tablist" aria-label="设置分类" aria-orientation="vertical">
           <button
             role="tab"
@@ -42,7 +44,7 @@
             aria-controls="page-appearance"
             aria-selected="true"
           >
-            <span>◐</span>外观
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4"/></svg>外观
           </button>
           <button
             role="tab"
@@ -52,7 +54,7 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <span>♩</span>麦克风
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M2 8v4m4-7v10m4-13v16m4-13v10m4-7v4"/></svg>麦克风
           </button>
           <button
             role="tab"
@@ -62,7 +64,7 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <span>⇄</span>语音识别
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><circle cx="4" cy="10" r="2.5"/><circle cx="15" cy="4" r="2.5"/><circle cx="15" cy="16" r="2.5"/><path d="m6.2 8.8 6.6-3.6m-6.6 6 6.6 3.6"/></svg>语音识别
           </button>
           <button
             role="tab"
@@ -72,7 +74,7 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <span>✎</span>文本指令修改
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M17 10V3H3v12h6l4 3v-3h4M6 6h8M6 9h5m2 3 4-4 2 2-4 4-3 1Z"/></svg>文本指令修改
           </button>
           <button
             role="tab"
@@ -82,7 +84,7 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <span>⌨</span>输入与快捷键
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><rect x="1" y="4" width="18" height="12" rx="3"/><path d="M5 8h1m3 0h1m3 0h1m-9 4h1m3 0h6"/></svg>输入与快捷键
           </button>
           <button
             role="tab"
@@ -92,7 +94,7 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <span aria-hidden="true">≡</span>个人热词
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M5 2h10v16l-5-3-5 3ZM8 6h4M8 9h4"/></svg>个人热词
           </button>
           <button
             role="tab"
@@ -102,17 +104,20 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <span>◇</span>连接与关于
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16" rx="5"/><path d="M10 6v1m0 3v4M8 14h4"/></svg>连接与关于
           </button>
-          <div class="nav-bottom">
-            <span id="daemon-dot" class="dot"></span><span id="daemon-state">正在读取状态</span>
-          </div>
         </nav>
+          <div class="nav-bottom">
+            <div class="daemon-connection" role="status">
+              <span id="daemon-dot" class="dot"></span><span id="daemon-state">正在读取状态</span>
+            </div>
+            <span class="version">OpenASRInput · v1.3.0</span>
+          </div>
+        </aside>
         <main id="settings-body">
           <section id="page-appearance" role="tabpanel" aria-labelledby="tab-appearance">
             <div class="page-heading">
               <h2>外观</h2>
-              <p>分别设置页面与输入面板的主题，调整输入面板的位置和透明度。</p>
             </div>
             <div class="section">
               <h3>设置页面主题</h3>
@@ -186,13 +191,6 @@
                     <option value="dark">暗色</option>
                   </select></label
                 >
-              </div>
-              <div class="theme-description">
-                <span class="swatch"></span>
-                <div>
-                  <strong id="theme-name">Material</strong>
-                  <p id="theme-description"></p>
-                </div>
               </div>
             </div>
             <div class="section">
@@ -403,14 +401,6 @@
               </div>
               <div id="calibration-results"></div>
             </section>
-            <div class="info-card">
-              <strong>标准音频格式</strong>
-              <p>PCM16 · 16000 Hz · 单声道</p>
-              <p>
-                快捷键唤起后立即启动采集；后端未就绪时在内存缓存，ready 后按顺序发送。缓存上限 30
-                秒；后端报错或缓存满时停止录音并提示。
-              </p>
-            </div>
           </section>
           <section id="page-portal" role="tabpanel" aria-labelledby="tab-portal" hidden>
             <div class="page-heading">
@@ -496,11 +486,6 @@
               <h3>识别配置</h3>
               <p class="hint">选择“跟随 Portal 默认”或指定配置卡片，保存后在下一轮录音生效。</p>
               <div id="profile-list" class="profile-list"></div>
-            </div>
-            <div class="info-card">
-              <strong>光标预编辑与二次识别</strong>
-              <p>首遍文字在光标处显示，二次识别原位替换；稳定定稿直接上屏一次。</p>
-              <p>上游端点、模型与提供商密钥由 Portal 管理。这里仅保存本输入客户端的接入信息。</p>
             </div>
           </section>
           <section id="page-text-edit" role="tabpanel" aria-labelledby="tab-text-edit" hidden>
@@ -659,7 +644,6 @@
           <section id="page-runtime" role="tabpanel" aria-labelledby="tab-runtime" hidden>
             <div class="page-heading">
               <h2>连接与关于</h2>
-              <p>独立配置与本机输入桥接。</p>
             </div>
             <div class="section">
               <div id="socket-section">
@@ -667,7 +651,7 @@
                   >原生桥接 socket 路径<input id="socket-path" type="text" spellcheck="false"
                 /></label>
                 <p class="hint">
-                  与测试实例的 OPENASRINPUT_SOCKET 保持一致。修改后在下一次启动 daemon 时生效。
+                  与 OPENASRINPUT_SOCKET 保持一致，下次启动输入服务时生效。
                 </p>
               </div>
               <h3>当前运行状态</h3>
