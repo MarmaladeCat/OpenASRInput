@@ -175,7 +175,7 @@ async function run() {
   await js(input, 'document.getElementById("hotwords-refresh").click()');
   await wait(
     input,
-    'document.querySelector(\'#hotwords-personal [data-word="机器学习"] input[type=number]\')?.value==="2"'
+    'document.querySelector(\'#hotwords-personal [data-word="机器学习"] input[type=number]\')?.value==="2" && !document.getElementById("hotwords-download").disabled'
   );
   assert.equal(
     await js(
@@ -232,7 +232,11 @@ async function run() {
   );
   await wait(admin, 'document.getElementById("status").textContent.includes("个人热词已保存")');
   await js(input, 'document.getElementById("hotwords-refresh").click()');
-  await wait(input, 'document.getElementById("hotwords-enabled").checked===false');
+  // The checkbox renders before the catalog finishes; wait until a user can save.
+  await wait(
+    input,
+    'document.getElementById("hotwords-enabled").checked===false && !document.getElementById("hotwords-save").disabled'
+  );
   assert.equal(
     await js(input, 'document.querySelector("#hotwords-personal input[type=checkbox]").checked'),
     true
