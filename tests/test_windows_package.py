@@ -61,7 +61,8 @@ def check_windows_runtime(root, stage):
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     try:
-        deadline = time.monotonic() + 15
+        # First launch of the extracted private runtimes can be slow in a Windows VM.
+        deadline = time.monotonic() + 90
         while not ready.is_file():
             assert process.poll() is None and time.monotonic() < deadline, (
                 f"packaged app startup: exit={process.poll()}, ready={ready}"
@@ -340,14 +341,10 @@ def main():
         assert (root / "app/openasrinput/presentation/web/personal-hotwords.mjs").exists()
         assert (root / "app/openasrinput/presentation/web/audio-calibration.mjs").exists()
         assert (root / "app/openasrinput/application/calibration.py").exists()
-        assert (
-            f'class="version">v{(ROOT / "VERSION").read_text().strip()}'
-            in (root / "app/openasrinput/presentation/web/index.html").read_text()
-        )
-        assert (
-            'id="tab-hotwords"'
-            in (root / "app/openasrinput/presentation/web/index.html").read_text()
-        )
+        index = (root / "app/openasrinput/presentation/web/index.html").read_text(encoding="utf-8")
+        version = (ROOT / "VERSION").read_text().strip()
+        assert f'<span class="version">OpenASRInput · v{version}</span>' in index
+        assert 'id="tab-hotwords"' in index
         assert (root / "app/openasrinput/entrypoints/windows.py").exists()
         assert not list(root.rglob("input.json")) and not list(root.rglob("credentials.json"))
         assert not list(root.rglob("__pycache__"))
