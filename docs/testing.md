@@ -23,7 +23,9 @@ python scripts/test.py run --suite ui
 The application still uses its own runtime. Each run creates new reports/logs under test-results/functional/.
 `--case <ID>` selects a case, not whole-product acceptance.
 
-The `settings-workflow` UI case checks home navigation without draft loss, status-poll failure/recovery, and settings API timing. Its layout helper checks all seven categories in English/Chinese, light/dark, at desktop and 360-pixel narrow widths and 150% browser zoom, including a short 1280×720 window. It checks the selected tab's four edges against the scroll viewport and focus/center-point hit testing for Home, Reload and Save. Fresh `test-results/settings-layout-*/` directories retain layout measurements and SHA256-indexed screenshots of Appearance, Portal and Input/Shortcuts. Browser zoom is not native mixed-DPI acceptance.
+The `settings-workflow` UI case checks home navigation without draft loss, status polling, and settings API timing. A failed poll must show unknown status. When polling recovers, a heartbeat at least five seconds old must still show the input service as stopped. Only a fresh running heartbeat restores the green indicator.
+
+The layout helper checks all seven categories in English/Chinese, light/dark, at desktop and 360-pixel narrow widths and 150% browser zoom, including a short 1280×720 window. It checks the selected tab's four edges against the scroll viewport and focus/center-point hit testing for Home, Reload and Save. Fresh `test-results/settings-layout-*/` directories retain layout measurements and SHA256-indexed screenshots of Appearance, Portal and Input/Shortcuts. Browser zoom is not native mixed-DPI acceptance.
 
 ### Windows editor compatibility
 
@@ -86,7 +88,7 @@ Repeat with a shorter negotiated profile limit: creation/ready snapshots must ma
 Package check example, after building the matching target:
 
 ```bash
-python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.3.0_amd64.deb
+python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.3.1_amd64.deb
 ```
 
 ## Result rules

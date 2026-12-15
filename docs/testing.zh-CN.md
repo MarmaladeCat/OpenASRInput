@@ -23,7 +23,9 @@ python scripts/test.py run --suite ui
 实际应用运行仍使用自己的运行时。每次 run 在本产品 test-results/functional/ 下产生新的报告与日志。
 `--case <ID>` 可以定位单项，不能用单项通过代表整个产品通过。
 
-`settings-workflow` UI 用例检查返回外观页不丢草稿、状态轮询失败与恢复、设置 API 耗时。布局辅助测试覆盖全部七类页面的中英文、亮暗模式、桌面宽度、360 像素窄屏和 150% 浏览器缩放，包含 1280×720 短窗口；检查选中标签的四边均位于滚动视口内，以及返回外观、重新载入和保存按钮的聚焦及中心点命中。每次在 `test-results/settings-layout-*/` 新目录保存布局测量和带 SHA256 索引的外观、Portal、输入与快捷键截图。浏览器缩放不代表原生混合 DPI 验收。
+`settings-workflow` UI 用例检查返回外观页不丢草稿、状态轮询和设置 API 耗时。轮询失败时应显示状态未知。轮询恢复后，若心跳已过期（距今至少 5 秒），仍应显示输入服务未启动；收到新的运行心跳后才恢复绿灯。
+
+布局辅助测试覆盖全部七类页面的中英文、亮暗模式、桌面宽度、360 像素窄屏和 150% 浏览器缩放，包含 1280×720 短窗口；检查选中标签的四边均位于滚动视口内，以及返回外观、重新载入和保存按钮的聚焦及中心点命中。每次在 `test-results/settings-layout-*/` 新目录保存布局测量和带 SHA256 索引的外观、Portal、输入与快捷键截图。浏览器缩放不代表原生混合 DPI 验收。
 
 ### Windows 编辑器兼容性
 
@@ -86,7 +88,7 @@ python tests/functional/check_windows_powerpoint.py --bridge '<候选目录>/nat
 包级检查入口示例（须先构建匹配平台的候选包）：
 
 ```bash
-python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.3.0_amd64.deb
+python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.3.1_amd64.deb
 ```
 
 ## 结果规则

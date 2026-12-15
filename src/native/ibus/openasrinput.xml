@@ -2,7 +2,7 @@
 <component>
   <name>org.freedesktop.IBus.OpenASRInput</name>
   <description>OpenASRInput</description>
-  <version>1</version>
+  <version>1.3.1</version>
   <license>MIT</license>
   <author>OpenASRInput</author>
   <homepage></homepage>

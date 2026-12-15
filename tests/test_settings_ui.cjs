@@ -373,8 +373,13 @@ async function run() {
   assert.equal(saved.portal.apiKey, 'test-secret');
   assert.equal(saved.portal.profileId, 'cloud');
   const statusPath = config.replace(/\.json$/, '.runtime.json');
-  fs.writeFileSync(statusPath, JSON.stringify({updatedAt: Date.now() / 1000,
-    running: true, state: 'listening', previewPhase: 'none', recordingLimitMs: 60000}));
+  function heartbeat(recordingLimitMs, ageSeconds = 0) {
+    fs.writeFileSync(statusPath, JSON.stringify({
+      updatedAt: Date.now() / 1000 - ageSeconds,
+      running: true, state: 'listening', previewPhase: 'none', recordingLimitMs
+    }));
+  }
+  heartbeat(60000);
   await wait('document.getElementById("runtime-status").textContent.includes("录音上限 60 秒")');
   assert.ok(await js('document.getElementById("runtime-status").textContent.includes("停止后识别")'));
   assert.equal(await js('document.getElementById("daemon-dot").classList.contains("running")'), true);
@@ -390,13 +395,17 @@ async function run() {
   assert.equal(await js('document.getElementById("runtime-status").textContent'), '无法读取输入服务状态');
   assert.equal(await js('document.getElementById("framework-status").textContent'), '无法读取输入服务状态');
   assert.equal(await js('document.getElementById("panel-live-status").textContent'), '无法读取输入服务状态');
+  // Restoring HTTP alone must not revive a heartbeat older than five seconds.
+  heartbeat(60000, 10);
   await js('globalThis.fetch = realFetch; undefined');
-  await wait('document.getElementById("daemon-dot").classList.contains("running")');
+  await wait('document.getElementById("daemon-state").textContent === "输入服务未启动"');
+  assert.equal(await js('document.getElementById("daemon-dot").classList.contains("running")'), false);
   assert.equal(await js('document.getElementById("settings-latency").dataset.tone'), '');
+  heartbeat(60000);
+  await wait('document.getElementById("daemon-dot").classList.contains("running")');
   await require('./language_ui.cjs').language(window, 'en');
   assert.ok(await js('document.getElementById("runtime-status").textContent.includes("Recording limit: 60 s")'));
-  fs.writeFileSync(statusPath, JSON.stringify({updatedAt: Date.now() / 1000,
-    running: true, state: 'listening', previewPhase: 'none', recordingLimitMs: 120000}));
+  heartbeat(120000);
   await wait('document.getElementById("runtime-status").textContent.includes("Recording limit: 120 s")');
   fs.rmSync(statusPath);
   await require('./language_ui.cjs').language(window, 'zh-CN');

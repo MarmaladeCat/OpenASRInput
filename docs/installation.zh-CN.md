@@ -2,11 +2,11 @@
 
 [English](installation.md) | **简体中文**
 
-本页说明 Input 1.3.0 安装及 Input 1.3.0 + Portal 1.3.0 组合安装包，各组件保持独立产品版本。
+本页说明 Input 1.3.1 安装及 Input 1.3.1 + Portal 1.3.1 组合安装包，各组件保持独立产品版本。
 
 ## 选择安装方式
 
-- **Input + Portal 合体安装**：Windows x64 为一个 MSI；Linux amd64/ARM64 为内置两个应用及私有运行时的单个 DEB，计划放在 [Input Release 下载页](https://github.com/MarmaladeCat/OpenASRInput/releases)。Windows 保持勾选 Portal；Linux 用图形包管理器打开 DEB，或运行 `sudo apt install ./OpenASRInput_1.3.0_linux_amd64_OpenASRPortal_1.3.0.deb`（ARM64 将 `amd64` 换为 `arm64`）。发行版依赖可能需要联网下载。
+- **Input + Portal 合体安装**：Windows x64 为一个 MSI；Linux amd64/ARM64 为内置两个应用及私有运行时的单个 DEB，计划放在 [Input Release 下载页](https://github.com/MarmaladeCat/OpenASRInput/releases)。Windows 保持勾选 Portal；Linux 用图形包管理器打开 DEB，或运行 `sudo apt install ./OpenASRInput_1.3.1_linux_amd64_OpenASRPortal_1.3.1.deb`（ARM64 将 `amd64` 换为 `arm64`）。发行版依赖可能需要联网下载。
 - **仅安装 Input**：已有 Portal 时可使用独立包。[Portal 项目](https://github.com/MarmaladeCat/OpenASRPortal)、[下载页](https://github.com/MarmaladeCat/OpenASRPortal/releases) 和 [配置手册](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/user-guide.zh-CN.md) 说明部署步骤。Input 需要可用的本机或远程 Portal 才能识别。
 
 同时下载安装包及其同名 `文件名.sha256`。每份校验文件只包含对应安装包的一行记录；Linux 执行 `sha256sum -c 文件名.sha256`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256` 对照该记录。
@@ -40,15 +40,36 @@ Windows 维护与卸载使用登记的实际程序目录，也支持自定义安
 
 ### 清理旧 Input 目录
 
-在“连接与关于”核对实际配置路径、确认 1.3.0 的卡片和设置正常，并退出旧 Input 实例后，可删除这些旧默认位置：Windows `%APPDATA%\OpenASRInput`；Linux `${XDG_CONFIG_HOME:-$HOME/.config}/openasrinput` 与 `/var/lib/openasr/input/<uid>`。若 `OPENASRINPUT_CONFIG` 或已登记的自定义安装路径仍指向其中某处，它仍是有效目录，不能只凭旧名称判定无用。
+在“连接与关于”核对实际配置路径、确认 1.3.1 的卡片和设置正常，并退出旧 Input 实例后，可删除这些旧默认位置：Windows `%APPDATA%\OpenASRInput`；Linux `${XDG_CONFIG_HOME:-$HOME/.config}/openasrinput` 与 `/var/lib/openasr/input/<uid>`。若 `OPENASRINPUT_CONFIG` 或已登记的自定义安装路径仍指向其中某处，它仍是有效目录，不能只凭旧名称判定无用。
 
 要全新安装，先将需要的设置另存备份，再于首次启动前清除已确认的旧默认目录，否则一次性迁移可能恢复旧设置。当前安装的 `/var/lib/OpenASR/input/<uid>` 或 `%ProgramData%\OpenASR\input\<SID>` 应保留，Linux 路径区分大小写。包管理器维护的 `/usr`、`/etc` 文件及 `/run/user` 临时 socket 属于系统集成，不是过时配置备份。
 
 ## 可选万象完整包
 
-工作区可组成含万象 Pure 18.1.9 和必需 LTS 语法模型的完整包，保留轻量包。Linux 使用 `..._Wanxiang.deb`，由 APT 安装前端依赖；Windows 使用 `..._Wanxiang.zip`，含 `Install.cmd`、合体 MSI 与官方小狼毫 0.17.4。Pure 提供无需 Lua 的全拼，已有 Rime 用户目录保留。安装、构建及许可见[完整包指南](https://github.com/MarmaladeCat/OpenASRSoftwares/blob/main/packaging/rime/README.zh-CN.md)。
+如果需要本地全拼和语音输入，请在 [Input Release 下载页](https://github.com/MarmaladeCat/OpenASRInput/releases) 选择对应平台的 `_Wanxiang` 完整包（以当次发布附件为准）。完整包包含 Input + Portal、万象 Pure 18.1.9 和必需的 408 MB LTS 语法模型。建议为下载、解压和词典编译预留约 3 GB。安装前按上文方法用配套 `.sha256` 核对整个 ZIP 或 DEB。已有满意的 Rime 方案、只需增加语音时，选轻量合体包即可。
 
-受管理 Rime 数据也位于 OpenASR 根下：Windows `Rime\<SID>`、`Rime\Resources`；Linux `rime/<uid>/<framework>`、`rime/resources`。Linux 标准 Rime 目录仅为链接。拼音本地可用，语音仍需配置 Portal 上游。
+### Windows x64
+
+1. **完整解压** `OpenASRInput_1.3.1_windows_amd64_OpenASRPortal_1.3.1_Wanxiang.zip`。由使用 Rime 的桌面账号双击 `Install.cmd`，并使用同一账号提权。只运行 MSI 会跳过拼音配置。
+2. 在 MSI 向导中保留 Portal。若未安装小狼毫，完整包会安装小狼毫 0.17.4，并为全新用户目录部署万象。在 Windows 输入设置中选用小狼毫，等待词典编译完成。安装中断时，从同一完整目录重新运行 `Install.cmd`。
+3. 重装复用 `%ProgramData%\OpenASR\Rime\<SID>`。已有的独立小狼毫和外部用户目录会保留，需要时可从 `%ProgramData%\OpenASR\Rime\Resources` 手动合入资源。卸载完整包时，在“已安装的应用”中选择 **OpenASR + Wanxiang full bundle**。
+
+### Linux amd64 / ARM64
+
+完整版与轻量版的包名都是 `openasrinput-portal`，会相互替换。即使使用其他前端，APT 也会安装 `fcitx5`、`fcitx5-rime` 和 `librime-bin`，可能需要联网。ARM64 请将文件名中的 `amd64` 换成 `arm64`。
+
+```bash
+sudo apt install ./OpenASRInput_1.3.1_linux_amd64_OpenASRPortal_1.3.1_Wanxiang.deb
+sudo openasrinput-portal-setup --user "$USER" --no-open
+```
+
+在桌面输入框架中添加 Rime 并部署。使用 IBus 或 Fcitx4 时另装 `ibus ibus-rime` 或 `fcitx fcitx-rime`。为其他账号配置时，运行 `sudo openasr-rime-setup --user ACCOUNT --framework fcitx5`，替换账号和框架名（`fcitx5`、`ibus` 或 `fcitx4`）。标准 Rime 目录链接到 `/var/lib/OpenASR/rime/<uid>/<framework>`；已有目录或链接会保留，不自动合并。共享资源在 `/var/lib/OpenASR/rime/resources`。
+
+### 两个平台如何验证拼音和语音
+
+选用 Rime，按 F4 或 Ctrl+反引号打开方案菜单，选择万象 Pure。拼音可离线使用。语音需先打开 `http://127.0.0.1:10087/admin`（按需调整端口）配置 Portal 上游，再按 [Input 用户手册](user-guide.zh-CN.md) 启动听写。Pure 未绑定 Shift+Space；如快捷键被拦截，请检查桌面快捷键设置。
+
+随包说明和许可署名（`README.zh-CN.md`、`ATTRIBUTION.zh-CN.md`）位于 Windows ZIP 根目录或 Linux 的 `/usr/share/doc/openasrinput-portal/wanxiang/`。
 
 ## 彻底清理
 
