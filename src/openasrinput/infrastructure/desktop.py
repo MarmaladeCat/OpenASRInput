@@ -7,11 +7,10 @@ import subprocess
 import time
 import webbrowser
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
-from .. import __version__
+from ..desktop_window import open_window
 from .config import ConfigStore, atomic_json
-from .files import FileTransaction, api, request_bytes
+from .files import FileTransaction
 from .frameworks import select_framework
 
 
@@ -73,6 +72,7 @@ class PackageDesktop:
                 (
                     "[Unit]\nDescription=OpenASRInput user application\n"
                     "After=graphical-session.target\nPartOf=graphical-session.target\n"
+                    + ("Wants=openasrinput-tray.service\n" if name == "openasrinput.service" else "")
                     + (
                         "Wants=openasrinput-ibus.service\nAfter=openasrinput-ibus.service\n"
                         if name == "openasrinput.service" and self.framework == "ibus"
@@ -91,6 +91,7 @@ class PackageDesktop:
                 0o644,
             )
         self.run("systemctl", "--user", "daemon-reload")
+        self.run("systemctl", "--user", "disable", "--now", "openasrinput-settings.service", check=False)
         return config
 
     def start(self):
@@ -107,13 +108,7 @@ class PackageDesktop:
         # Keep a legacy installation's explicitly packaged framework on upgrade.
         if preference == "auto":
             preference = os.environ.get("OPENASRINPUT_PACKAGE_FRAMEWORK", "auto")
-        try:
-            self.framework = select_framework(preference)
-        except RuntimeError:
-            if preference == "auto":
-                self.setup_units()
-                self.run("systemctl", "--user", "enable", "--now", "openasrinput-settings.service")
-            raise
+        self.framework = select_framework(preference)
         if self.unified and "OPENASRINPUT_FRAMEWORK" not in os.environ:
             self.active_socket = config["runtime"]["socketPath"] + "." + self.framework
             if len(os.fsencode(self.active_socket)) >= 108:
@@ -177,9 +172,7 @@ class PackageDesktop:
                             "enable",
                             "--now",
                             "openasrinput.service",
-                            "openasrinput-settings.service",
                         )
-                        self.wait_settings()
                     except (OSError, RuntimeError, subprocess.SubprocessError):
                         self.stop()
                         raise
@@ -238,9 +231,7 @@ class PackageDesktop:
                         "enable",
                         "--now",
                         "openasrinput.service",
-                        "openasrinput-settings.service",
                     )
-                    self.wait_settings()
                 except (OSError, RuntimeError, subprocess.SubprocessError):
                     self.stop()
                     raise
@@ -290,81 +281,6 @@ class PackageDesktop:
                 check=False,
             )
 
-    def settings_url(self, ready):
-        url = json.loads(ready.read_text())["url"]
-        parsed = urlsplit(url)
-        tokens = parse_qs(parsed.fragment)
-        if (
-            parsed.scheme != "http"
-            or parsed.netloc != f"127.0.0.1:{self.settings_port}"
-            or parsed.path != "/"
-            or parsed.query
-            or set(tokens) != {"token"}
-            or len(tokens["token"]) != 1
-        ):
-            raise ValueError("设置就绪地址无效")
-        origin = url.split("#", 1)[0]
-        api(origin + "api/config", tokens["token"][0], timeout=0.5)
-        health = api(origin + "api/health", tokens["token"][0], timeout=0.5)
-        if (
-            not isinstance(health, dict)
-            or health.get("service") != "OpenASRInput.Settings"
-            or health.get("version") != __version__
-            or "dictionary-import" not in health.get("features", [])
-            or "portal-cards" not in health.get("features", [])
-            or "audio-calibration" not in health.get("features", [])
-        ):
-            raise ValueError("设置进程尚未支持当前界面")
-        # A pre-upgrade process can still answer config requests while its old
-        # package resource directory has disappeared. Check the actual UI too.
-        for resource in (
-            "",
-            "settings.mjs",
-            "settings.css",
-            "personal-hotwords.mjs",
-            "model-cards.mjs",
-            "portal-cards.mjs",
-            "audio-calibration.mjs",
-        ):
-            if not request_bytes(origin + resource, timeout=0.5):
-                raise ValueError("设置页面资源为空")
-        return url
-
-    def wait_settings(self):
-        ready = self.state / "settings-ready.json"
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            if ready.exists():
-                try:
-                    return self.settings_url(ready)
-                except (OSError, ValueError, TypeError, KeyError):
-                    pass
-            time.sleep(0.1)
-        raise RuntimeError(
-            f"设置界面未就绪，请检查 openasrinput-settings.service 日志及端口 {self.settings_port}"
-        )
-
-    def settings(self):
-        # Opening settings must never start, restart or reconfigure services.
-        active = self.run(
-            "systemctl",
-            "--user",
-            "is-active",
-            "--quiet",
-            "openasrinput-settings.service",
-            check=False,
-        )
-        try:
-            if active.returncode:
-                raise ValueError("设置服务未运行")
-            url = self.settings_url(self.state / "settings-ready.json")
-        except (OSError, ValueError, TypeError, KeyError) as error:
-            raise RuntimeError(
-                "设置服务未启动或与当前版本不兼容，请先执行 openasrinput start，再打开设置"
-            ) from error
-        if not webbrowser.open(url):
-            raise RuntimeError("无法启动系统默认浏览器，请检查默认浏览器设置")
-
 
 def dispatch(action):
     app = PackageDesktop()
@@ -374,9 +290,9 @@ def dispatch(action):
         app.stop()
     elif action == "rollback":
         app.rollback()
-    elif action == "settings":
-        app.settings()
     elif action == "portal":
-        webbrowser.open(app.store.read()[0]["portal"]["url"] + "/admin")
+        url = app.store.read()[0]["portal"]["url"] + "/admin"
+        if not open_window(url, "OpenASRPortal"):
+            webbrowser.open(url)
     else:
         print(json.dumps(app.store.status(), ensure_ascii=False, indent=2))

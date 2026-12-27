@@ -221,7 +221,7 @@ def python_runtime(payload, version):
         f"python{tag}.zip\n.\nLib/site-packages\n../app\nimport site\n"
     )
     wheels = wheel_cache["wheelhouse"](
-        CACHE / "wheels", ["aiohttp>=3.12,<4"], ".".join(version.split(".")[:2])
+        CACHE / "wheels", ["aiohttp>=3.12,<4", "webviewpy==1.5.1"], ".".join(version.split(".")[:2])
     )
     subprocess.run(
         [

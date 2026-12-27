@@ -60,6 +60,10 @@ def check_windows_runtime(root, stage):
         env=environment,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
+    settings = subprocess.Popen(
+        [str(root / "python/python.exe"), "-B", "-m", "openasrinput", "settings", "--no-open",
+         "--ready-file", str(ready)], env=environment, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
     try:
         # First launch of the extracted private runtimes can be slow in a Windows VM.
         deadline = time.monotonic() + 90
@@ -69,7 +73,14 @@ def check_windows_runtime(root, stage):
             )
             time.sleep(0.05)
         address = json.loads(ready.read_text(encoding="utf-8"))["url"]
-        origin, token = address.split("/#token=")
+        origin, launch = address.split("/#settings=")
+        password = "test-only-password"
+        with urlopen(Request(
+            origin + "/_settings/login",
+            data=json.dumps({"setup": True, "password": password, "confirmPassword": password}).encode(),
+            headers={"Content-Type": "application/json", "X-Settings-Launch": launch},
+        ), timeout=5) as session:
+            token = json.load(session)["token"]
         with urlopen(
             Request(origin + "/api/config", headers={"Authorization": "Bearer " + token}), timeout=3
         ) as response:
@@ -77,6 +88,10 @@ def check_windows_runtime(root, stage):
         assert config["textEdit"]["model"] == "deepseek-chat"
         with urlopen(origin, timeout=3) as response:
             assert b'id="tab-text-edit"' in response.read()
+        with urlopen(Request(origin + "/_settings/exit", data=b"", headers={"X-Settings-Launch": launch})):
+            pass
+        assert settings.wait(timeout=10) == 0
+        assert process.poll() is None
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.OpenEventW.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_wchar_p]
         kernel.OpenEventW.restype = ctypes.c_void_p
@@ -92,6 +107,9 @@ def check_windows_runtime(root, stage):
         assert not ready.exists(), "settings session removed on exit"
         assert not list(root.rglob("__pycache__"))
     finally:
+        if settings.poll() is None:
+            settings.kill()
+            settings.wait()
         if process.poll() is None:
             subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], check=True)
             process.wait(timeout=10)
@@ -163,8 +181,8 @@ def main():
         "--live", action="store_true", help="run extracted Windows app in a disposable profile"
     )
     parser.add_argument(
-        "--electron",
-        type=Path,
+        "--ui",
+        action="store_true",
         help="also run real settings/model-card UI with the extracted Python",
     )
     parser.add_argument(
@@ -355,21 +373,20 @@ def main():
             if os.name != "nt":
                 raise RuntimeError("--live requires Windows")
             check_windows_runtime(root, stage)
-        if args.electron:
+        if args.ui:
             if os.name != "nt":
-                raise RuntimeError("--electron requires Windows")
+                raise RuntimeError("--ui requires Windows")
             environment = {
                 **os.environ,
                 "OPENASRINPUT_TEST_WINDOWS_PACKAGE_ROOT": str(root),
             }
-            environment.pop("ELECTRON_RUN_AS_NODE", None)
             environment.pop("OPENASRINPUT_TEST_PACKAGE_ROOT", None)
             for test, filename in (
                 ("test_settings_ui.cjs", "windows-package-ui.log"),
                 ("test_calibration_ui.cjs", "windows-package-calibration-ui.log"),
             ):
                 result = subprocess.run(
-                    [str(args.electron.resolve()), str(ROOT / "tests" / test)],
+                    ["node", str(ROOT / "tests" / test)],
                     env=environment,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,

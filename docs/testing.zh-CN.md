@@ -7,7 +7,7 @@
 
 ## 本仓库内启动测试
 
-Python 3.10+；设置网页/面板回归使用 Node/Electron 测试工具（Node.js 22.13+）。Linux UI 使用 Xvfb，Windows 使用隔离交互桌面；原生桥接还需要对应系统与输入法框架。
+Python 3.10+；设置网页/面板回归使用 Node/Playwright 测试工具（Node.js 22.13+）。Linux UI 使用 Xvfb，Windows 使用隔离交互桌面；原生桥接还需要对应系统与输入法框架。
 
 ```bash
 python scripts/test.py list --suite core
@@ -31,13 +31,13 @@ python scripts/test.py run --suite ui
 
 `windows-native` 包含实际 TextBox/RichTextBox/WebView2 操作、已有文字光标时注入 Shift+Space 发起录音请求、在名为 `POWERPNT` 的可丢弃夹具中运行同样控件（`native-office-controls`），以及无桌面的目标/原生选区规则（`native-target-rules`）。同名夹具用于发现按整个进程误选输入路径的问题，不是 Microsoft Office。规则测试覆盖可选接口异常、位置缺失、Office 原生文字选区回退、明确只读拒绝、焦点切换、Unicode 范围替换与写入异常。
 
-空编辑器矩阵将各控件依次重置为空、有文字、再次清空，覆盖 WinForms、WPF、HTML input/textarea、CSS 占位提示、嵌套可编辑段落、真实 CodeMirror（占位组件及聊天框式 CSS 占位提示）和 ProseMirror。直接 Unicode 定稿与预览/修订/定稿分开核验，并检查取消、长定稿、指定选区替换、只读切换及跨编辑器失焦。空的渲染器编辑框仅在面板预览，不修改 DOM 选区；稳定定稿仍须在原光标处上屏且只提交一次。WebView2 库夹具不代表已安装的 OpenChamber、Electron、Office 或 WPS 具体版本验收。
+空编辑器矩阵将各控件依次重置为空、有文字、再次清空，覆盖 WinForms、WPF、HTML input/textarea、CSS 占位提示、嵌套可编辑段落、真实 CodeMirror（占位组件及聊天框式 CSS 占位提示）和 ProseMirror。直接 Unicode 定稿与预览/修订/定稿分开核验，并检查取消、长定稿、指定选区替换、只读切换及跨编辑器失焦。空的渲染器编辑框仅在面板预览，不修改 DOM 选区；稳定定稿仍须在原光标处上屏且只提交一次。WebView2 库夹具不代表已安装的 OpenChamber、Office 或 WPS 具体版本验收。
 
 原生测试 setup 还需要 Node.js/npm。`tests/windows_editor/web/package-lock.json` 固定仅测试使用的编辑器库，`prepare_windows.ps1` 在产品内安装并打包到 `.cache/functional/windows/editor-web/`。夹具加载本地包，运行时不访问网络；这些依赖不进入产品运行时。
 
 还须核验空白字符之间的光标输入保留前后空格、已有正文光标处的面板预览，以及同轮录音首段定稿确认后恢复行内预览。文本/值基线包含 CSS 占位提示不能证明它是真实正文；预览保护不得依赖编辑器名称或特定提示语匹配。
 
-聊天框夹具对应 [OpenChamber 2.7.1 编辑器](https://github.com/openchamber/openchamber/blob/v2.7.1/packages/ui/src/components/chat/composer/editor/ComposerEditor.tsx)：CodeMirror view 6.43.15、`drawSelection()`、`aria-placeholder` 和绝对定位的 `.cm-line::before` 占位提示。其 Windows 桌面壳为 Electron；此 WebView2 回归核验对应的编辑器结构，不代表已安装完整桌面应用的验收。
+聊天框夹具对应 [OpenChamber 2.7.1 编辑器](https://github.com/openchamber/openchamber/blob/v2.7.1/packages/ui/src/components/chat/composer/editor/ComposerEditor.tsx)：CodeMirror view 6.43.15、`drawSelection()`、`aria-placeholder` 和绝对定位的 `.cm-line::before` 占位提示。此 WebView2 回归核验对应的编辑器结构，不代表已安装完整桌面应用的验收。
 
 包内原生验收使用本产品测试 Python、设置 `PYTHONPATH=src;tests`，运行 `tests/functional/check_windows_editor.py --bridge '<候选目录>/native/OpenASRInputBridge.exe'`，再加 `--office-host` 重复执行。环境报告记录实际桥接程序集哈希。
 
@@ -88,7 +88,7 @@ python tests/functional/check_windows_powerpoint.py --bridge '<候选目录>/nat
 包级检查入口示例（须先构建匹配平台的候选包）：
 
 ```bash
-python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.3.1_amd64.deb
+python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.14.0_amd64.deb
 ```
 
 ## 结果规则

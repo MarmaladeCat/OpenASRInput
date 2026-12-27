@@ -1,3 +1,4 @@
+import asyncio
 import ctypes
 import os
 import tempfile
@@ -16,6 +17,38 @@ except ImportError:
 
 @unittest.skipIf(aiohttp is None, "requires settings dependency")
 class WindowsApplicationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_tray_starts_settings_on_demand_and_exit_keeps_dictation_alive(self):
+        bridge, runtime, daemon = MagicMock(), MagicMock(), MagicMock()
+        started = asyncio.Queue()
+        stopped = asyncio.Event()
+
+        async def serve(_store, *, host, **kwargs):
+            started.put_nowait(host)
+            await host.stopped.wait()
+            stopped.set()
+
+        async def run():
+            self.assertTrue(started.empty())
+            for remote in (True, False):
+                stopped.clear()
+                (bridge.on_remote_settings if remote else bridge.on_settings)()
+                host = await asyncio.wait_for(started.get(), 2)
+                self.assertEqual(host.remote, remote)
+                host.stopped.set()
+                await asyncio.wait_for(stopped.wait(), 2)
+                bridge.close.assert_not_called()
+
+        daemon.run = run
+        with (
+            tempfile.TemporaryDirectory(dir=ROOT / "test-results") as directory,
+            patch("openasrinput.adapters.windows.WindowsBridge", return_value=bridge),
+            patch("openasrinput.application.runtime.ConfigRuntime", return_value=runtime),
+            patch("openasrinput.application.daemon.Daemon", return_value=daemon),
+            patch("openasrinput.presentation.settings_server.serve", serve),
+        ):
+            await application(MagicMock(), Path(directory) / "ready.json", False)
+        bridge.close.assert_called_once()
+
     @unittest.skipUnless(os.name == "nt", "Windows named-event lifecycle")
     async def test_installer_can_signal_only_this_process_and_handle_is_removed(self):
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)

@@ -29,7 +29,7 @@ python scripts/test.py setup --suite windows-native
 python scripts/test.py run --suite windows-native --execution-host virtual-machine
 ```
 
-入口自动准备本产品测试环境、UI 工具和搜索路径 `src`、`tests`；UI 使用 Electron 44.4.5，执行时将 `OPENASRINPUT_TEST_PYTHON` 指向本产品 venv。直接调试清单命令时需自行设置相同环境。物理 Windows 主机把 execution-host 改为 physical。
+入口自动准备本产品测试环境、UI 工具和搜索路径 `src`、`tests`；UI 使用 Playwright 1.56.1 / Chromium，执行时将 `OPENASRINPUT_TEST_PYTHON` 指向本产品 venv。直接调试清单命令时需自行设置相同环境。物理 Windows 主机把 execution-host 改为 physical。
 原生专项 setup 调用 `prepare_windows.ps1`，run 调用 `check_windows_editor.py`。
 .NET SDK 固定版本并校验 SHA-512，放本产品 `.cache/functional/windows/`。
 原生 setup 还使用 Node.js/npm 和 `tests/windows_editor/web/` 的锁文件，将真实 CodeMirror 与 ProseMirror 打包到本地。空白/有文字/清空矩阵包含 HTML 控件、嵌套段落和两类占位提示，分开验证预览与最终上屏；范围见 [编辑器验收](../../docs/testing.zh-CN.md#windows-编辑器兼容性)。

@@ -112,7 +112,9 @@ function api(path, method = 'GET', body) {
 }
 
 function expireSettings() {
+  document.querySelector('dialog.theme-store[open]')?.close();
   clearInterval(statusTimer);
+  document.removeEventListener('visibilitychange', trackStatus);
   byId('settings-home').disabled = true;
   byId('settings-latency').textContent = '设置页面已过期';
   calibration?.dispose();
@@ -413,6 +415,13 @@ async function save() {
   } finally {
     saving(false);
   }
+}
+
+function trackStatus() {
+  clearInterval(statusTimer);
+  if (document.hidden || settingsSession.expired) return;
+  refreshStatus();
+  statusTimer = setInterval(refreshStatus, 2000);
 }
 
 async function refreshStatus() {
@@ -873,8 +882,8 @@ try {
   });
   calibration.load(config);
   notice('设置已载入。');
-  await refreshStatus();
-  if (!settingsSession.expired) statusTimer = setInterval(refreshStatus, 2000);
+  document.addEventListener('visibilitychange', trackStatus);
+  trackStatus();
 } catch (error) {
   notice(error.message, 'error');
 }

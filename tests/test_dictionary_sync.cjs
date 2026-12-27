@@ -1,5 +1,5 @@
 // Two real management pages and independent Python processes; no cloud ASR or microphone.
-const { app, BrowserWindow } = require('electron');
+const browser = require('./browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,14 +9,10 @@ const { createInterface } = require('node:readline');
 const { language } = require('./language_ui.cjs');
 const root = path.resolve(__dirname, '..');
 const temporary = fs.mkdtempSync(path.join(root, 'test-results', 'dictionary-sync-'));
-app.setPath('userData', path.join(temporary, 'browser'));
-app.disableHardwareAcceleration();
-if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'x11');
-app.on('window-all-closed', () => {});
 const children = [],
   windows = [];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const js = (window, code) => window.webContents.executeJavaScript(code);
+const js = (window, code) => window.evaluate(code);
 async function wait(window, code) {
   for (let i = 0; i < 240; i++) {
     if (await js(window, code)) return;
@@ -48,7 +44,6 @@ async function processReady(directory, arguments_, source, python) {
   ]);
 }
 async function run() {
-  await app.whenReady();
   const portal = process.env.OPENASRINPUT_TEST_PORTAL_CHECKOUT;
   if (!portal) throw new Error('OPENASRINPUT_TEST_PORTAL_CHECKOUT is required');
   const server = await processReady(
@@ -71,17 +66,12 @@ async function run() {
     ],
     path.join(root, 'src')
   );
-  const admin = new BrowserWindow({
-    show: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true }
-  });
-  const input = new BrowserWindow({
-    show: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true }
-  });
+  const admin = await browser.page();
+  const input = await browser.page();
   windows.push(admin, input);
-  await admin.loadURL(server.url + '/admin');
-  await input.loadURL(settings.settingsUrl);
+  await admin.goto(server.url + '/admin');
+  await input.goto(settings.settingsUrl);
+  await require('./browser.cjs').signIn(input);
   // This journey asserts Chinese feedback; choose it independently of the OS locale.
   await js(admin, `const control = document.querySelector('[data-language-select]');
     control.value = 'zh-CN'; control.dispatchEvent(new Event('change'));`);
@@ -194,14 +184,7 @@ async function run() {
 
   // Exported personal JSON includes disabled words and can be imported by the admin.
   const personalFile = path.join(temporary, 'personal.json');
-  const personalDownloaded = new Promise((resolve, reject) =>
-    input.webContents.session.once('will-download', (event, item) => {
-      item.setSavePath(personalFile);
-      item.once('done', (event, state) =>
-        state === 'completed' ? resolve() : reject(new Error(state))
-      );
-    })
-  );
+  const personalDownloaded = input.waitForEvent('download').then(file => file.saveAs(personalFile));
   await js(input, 'document.getElementById("hotwords-download").click()');
   await personalDownloaded;
   const personalExport = JSON.parse(fs.readFileSync(personalFile));
@@ -255,12 +238,10 @@ async function run() {
   await wait(input, 'document.getElementById("feedback").textContent.includes("热词设置已保存")');
   await js(admin, 'document.getElementById("key-hotwords-refresh").click()');
   await wait(admin, 'document.getElementById("key-hotwords-enabled").checked===true');
-  const second = new BrowserWindow({
-    show: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true }
-  });
+  const second = await browser.page();
   windows.push(second);
-  await second.loadURL(settings.settingsUrl);
+  await second.goto(settings.settingsUrl);
+  await require('./browser.cjs').signIn(second);
   await language(second, 'zh-CN');
   await wait(second, 'document.getElementById("feedback").textContent==="设置已载入。"');
   await js(
@@ -432,14 +413,7 @@ async function run() {
   await wait(input, 'document.getElementById("feedback").textContent.includes("热词设置已保存")');
   // The public table can be viewed, exported and modified independently.
   const exportedFile = path.join(temporary, 'public-table.json');
-  const downloaded = new Promise((resolve, reject) =>
-    admin.webContents.session.once('will-download', (event, item) => {
-      item.setSavePath(exportedFile);
-      item.once('done', (event, state) =>
-        state === 'completed' ? resolve() : reject(new Error(state))
-      );
-    })
-  );
+  const downloaded = admin.waitForEvent('download').then(file => file.saveAs(exportedFile));
   await js(
     admin,
     `document.querySelector('#public-list [data-id="${publicId}"] .public-download').click()`
@@ -525,14 +499,13 @@ run()
     finish(1);
   });
 async function finish(code) {
-  for (const window of windows) window.destroy();
   for (const child of children)
     if (child.exitCode === null) {
       const exited = once(child, 'exit');
       child.kill('SIGINT');
       await exited;
     }
-  // The Windows Chromium profile is released only after Electron exits.
+  // The Windows Chromium profile is released only after Chromium exits.
   if (process.platform !== 'win32') fs.rmSync(temporary, { recursive: true, force: true });
-  app.exit(code);
+  return browser.finish(code);
 }

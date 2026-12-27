@@ -33,12 +33,14 @@ if action in ("--version", "version"):
     from openasrinput import __version__
 
     print("OpenASRInput " + __version__)
-elif action in ("settings", "start", "stop", "rollback", "status", "portal") and len(sys.argv) <= 2:
+elif action in ("start", "stop", "rollback", "status", "portal") and len(sys.argv) <= 2:
     from openasrinput.infrastructure.desktop import dispatch
 
     dispatch(action)
 else:
-    if action == "run-daemon":
+    if len(sys.argv) == 1:
+        sys.argv.append("settings")
+    elif action == "run-daemon":
         sys.argv[1] = "daemon"
     elif action == "settings-server":
         sys.argv[1] = "settings"

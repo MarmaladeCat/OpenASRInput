@@ -33,4 +33,4 @@
 
 Input 保存自己的设备、外观、快捷键、Portal 连接及文本修改连接配置；个人热词通过 Portal API 持久化。连接切换必须重新确认目标 origin、Key 和档案，旧回调不能覆盖新连接。
 
-Input 不实现模型推理，不需要 Notes/Drafts 数据库。文本指令修改连接与普通 ASR 连接分开；两者凭据不混用。构建与原生验收见 [开发](development.zh-CN.md) 和 [测试约束](testing.zh-CN.md)。
+Input 通过 Portal 请求识别。文本指令修改连接与普通 ASR 连接分开；两者凭据不混用。构建与原生验收见 [开发](development.zh-CN.md) 和 [测试约束](testing.zh-CN.md)。

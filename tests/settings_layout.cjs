@@ -7,10 +7,10 @@ const { language } = require('./language_ui.cjs');
 
 async function verifyLayout(window) {
   const output = fs.mkdtempSync(path.join(__dirname, '../test-results/settings-layout-'));
-  const js = (code) => window.webContents.executeJavaScript(code);
+  const js = (code) => window.evaluate(code);
   const paint = () => js('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
   const report = {
-    scope: 'Linux Xvfb / Electron; disposable settings service; synthetic upstreams; no native or package acceptance',
+    scope: 'Linux Xvfb / Chromium; disposable settings service; synthetic upstreams; no native or package acceptance',
     captures: [],
     layouts: []
   };
@@ -23,9 +23,9 @@ async function verifyLayout(window) {
         { name: 'zoom150', width: 1280, height: 1000, zoom: 1.5 },
         { name: 'short150', width: 1280, height: 720, zoom: 1.5 }
       ]) {
-        window.setContentSize(viewport.width, viewport.height);
-        window.webContents.setZoomFactor(viewport.zoom);
-        // Electron applies resize/zoom asynchronously; assert the actual CSS viewport.
+        await window.resize(viewport.width, viewport.height);
+        await window.resize(undefined, undefined, viewport.zoom);
+        // Chromium applies resize/zoom asynchronously; assert the actual CSS viewport.
         for (let attempt = 0; attempt < 100; attempt++) {
           const width = await js('innerWidth');
           if (Math.abs(width - viewport.width / viewport.zoom) <= 1) break;
@@ -91,7 +91,7 @@ async function verifyLayout(window) {
             assert.ok(control.reachable, name + ': control reachable: ' + control.id);
           report.layouts.at(-1).controls = controls;
           if (['appearance', 'portal', 'input'].includes(page)) {
-            const image = (await window.webContents.capturePage()).toPNG();
+            const image = await window.screenshot();
             const file = name + '.png';
             fs.writeFileSync(path.join(output, file), image);
             report.captures.push({ file, sha256: crypto.createHash('sha256').update(image).digest('hex') });

@@ -19,9 +19,11 @@ bash scripts/start.sh demo
 bash scripts/start.sh settings
 ```
 
-Windows 使用 `py -3.12 -m venv .venv`，随后执行 `.venv\Scripts\python.exe -m pip install -e ".[portal]"` 和 `.venv\Scripts\python.exe -m openasrinput settings`。开发配置使用 `OPENASRINPUT_CONFIG` 指向忽略目录内的文件。demo 只验证内存预编辑，不进行原生上屏。
+Windows 使用 `py -3.12 -m venv .venv`，随后执行 `.venv\Scripts\python.exe -m pip install -e ".[portal,desktop]"` 和 `.venv\Scripts\python.exe -m openasrinput settings`。开发配置使用 `OPENASRINPUT_CONFIG` 指向忽略目录内的文件。demo 只验证内存预编辑，不进行原生上屏。
 
-Linux 原生编译需要对应输入法开发库；Windows 桥接需要 .NET/C++ 工具链。Node/Electron 仅用于网页和面板回归，不是 Python 服务运行前提。源码职责见 [架构](architecture.zh-CN.md)。
+`desktop_window.py` 在守护进程外运行，使用 WebView2 或 Linux 系统 Python、GI 与 WebKitGTK 4.1。冻结构建要保留独立脚本文件。会话地址从标准输入传递。分别验证真实窗口和 `OPENASR_UI=browser` 浏览器模式。
+
+Linux 原生编译需要对应输入法开发库；Windows 桥接需要 .NET/C++ 工具链。Node/Playwright 仅用于网页和面板回归，不是 Python 服务运行前提。源码职责见 [架构](architecture.zh-CN.md)。
 
 ## 修改与检查
 
@@ -51,7 +53,7 @@ Windows 原生打包及测试准备会先明确重编译桥接，再发布生成
 
 `build.py` 是公开入口；`build_portable_deb.py` 组装 Linux 固定环境，`build_deb.py/build_runtime.py` 组装包与私有 Python，`build_windows.py` 构建 Windows 桥接及 MSI，`windows_replacement.py` 处理替换和卸载。`build-native.sh` 用于单独原生开发，`package_gnome.py` 管理扩展包。
 
-`container_matrix.py`、`desktop_matrix.py/desktop_targets.py` 分别运行系统和桌面矩阵；`check_gnome_panel.py/check_settings.py/check_electron.py` 是隔离图形检查组件，`check_git_payload.py` 检查独立源码载荷。
+`container_matrix.py`、`desktop_matrix.py/desktop_targets.py` 分别运行系统和桌面矩阵；`check_gnome_panel.py/check_settings.py` 是隔离图形检查组件，`check_git_payload.py` 检查独立源码载荷。
 
 ## 发布与文档维护
 
@@ -59,7 +61,7 @@ Windows 原生打包及测试准备会先明确重编译桥接，再发布生成
 
 单独预览文档时，先创建 `test-results/`，再运行 `python scripts/release.py --docs test-results/product-docs.zip`。全部人工 Markdown、图片和链接附件保留原始字节与相对目录。平铺发行目录在相同内容的 README 副本旁保留 `release.md` / `release.zh-CN.md`，确保语言链接有效。
 
-产品版本与工具元数据由 VERSION 指定为 **1.3.1**。候选包位于 `.cache/build/artifacts/<系统>/<架构>/<变体>/`，成功后由 `scripts/release.py` 发布到 `release/1.3.1/`，不生成产品 dist/。版本目录平铺软件包、完整 docs ZIP、中英文 README、清单与 SHA256SUMS。
+产品版本与工具元数据由 VERSION 指定为 **1.14.0**。候选包位于 `.cache/build/artifacts/<系统>/<架构>/<变体>/`，成功后由 `scripts/release.py` 发布到 `release/1.14.0/`，不生成产品 dist/。版本目录平铺软件包、完整 docs ZIP、中英文 README、清单与 SHA256SUMS。
 
 发布器校验版本、架构、唯一候选和哈希，同源的其他平台包可合并。源码或文档变化后不能拿旧收据证明新候选；应重新构建相应目标。平台验收和构建分开记录。
 

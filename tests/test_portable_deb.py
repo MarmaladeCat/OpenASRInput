@@ -96,7 +96,14 @@ def main():
                         break
                     time.sleep(0.1)
                 data = json.loads(ready.read_text())
-                origin, token = data["url"].split("/#token=")
+                origin, launch = data["url"].split("/#settings=")
+                password = "test-only-password"
+                with urlopen(Request(
+                    origin + "/_settings/login",
+                    data=json.dumps({"setup": True, "password": password, "confirmPassword": password}).encode(),
+                    headers={"Content-Type": "application/json", "X-Settings-Launch": launch},
+                ), timeout=5) as session:
+                    token = json.load(session)["token"]
                 for resource in ("/", "/settings.mjs", "/settings.css", "/personal-hotwords.mjs"):
                     with urlopen(origin + resource) as response:
                         assert response.status == 200

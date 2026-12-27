@@ -7,7 +7,6 @@ settings server is real. No host services, microphone or installed files change.
 import argparse
 import json
 import os
-import signal
 import socket
 import subprocess
 import sys
@@ -45,7 +44,6 @@ def main():
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
-        origin = f"http://127.0.0.1:{port}"
         systemctl = tools / "systemctl"
         systemctl.write_text(
             "#!"
@@ -57,33 +55,8 @@ from pathlib import Path
 args=sys.argv[1:]
 with open(os.environ["TEST_COMMANDS"], "a") as log:
     log.write(json.dumps({"args":args,"ldLibraryPath":os.environ.get("LD_LIBRARY_PATH")})+"\n")
-pidfile=Path(os.environ["TEST_PID"])
-if "is-active" in args:
-    sys.exit(0 if pidfile.exists() else 3)
-if "stop" in args:
-    assert args[-2:] == ["openasrinput.service", "openasrinput-settings.service"]
-    if pidfile.exists():
-        pid=int(pidfile.read_text())
-        try:
-            fd=os.pidfd_open(pid)
-            try:
-                os.kill(pid, signal.SIGTERM)
-                if not select.select([fd], [], [], 5)[0]:
-                    os.kill(pid, signal.SIGKILL)
-                    assert select.select([fd], [], [], 5)[0]
-            finally:
-                os.close(fd)
-        except ProcessLookupError:
-            pass
-        pidfile.unlink()
 if "enable" in args:
-    assert args[-2:] == ["openasrinput.service", "openasrinput-settings.service"]
-    assert "--now" in args and not pidfile.exists()
-    with open(os.environ["TEST_SETTINGS_LOG"], "w") as log:
-        child=subprocess.Popen([os.environ["OPENASRINPUT_PACKAGE_LAUNCHER"], "settings-server", "--no-open",
-            "--port", os.environ["OPENASRINPUT_SETTINGS_PORT"], "--config", os.environ["OPENASRINPUT_CONFIG"],
-            "--ready-file", os.environ["TEST_READY"]], stdout=log, stderr=subprocess.STDOUT)
-    pidfile.write_text(str(child.pid))
+    assert args[-1] == "openasrinput.service" and "openasrinput-settings.service" not in args
 """
         )
         systemctl.chmod(0o755)
@@ -157,61 +130,38 @@ if "enable" in args:
         def history():
             return [json.loads(line) for line in commands.read_text().splitlines()]
 
-        try:
-            result = run("settings", check=False)
-            assert result.returncode and "openasrinput start" in result.stderr
-            assert not browser_record.exists() and not config.exists()
-            run("start")
-            assert ready.exists() and pidfile.exists() and not browser_record.exists()
-            original_config = config.read_bytes()
-            actual = json.loads(ready.read_text())["url"]
-            first_pid = pidfile.read_text()
-            token = actual.split("token=", 1)[1]
-            for resource in (
-                "/api/config",
-                "/api/health",
-                "/api/audio/calibration",
-                "/audio-calibration.mjs",
-            ):
-                with urlopen(
-                    Request(origin + resource, headers={"Authorization": "Bearer " + token})
-                ) as response:
-                    assert response.status == 200 and response.read()
-            for _ in range(2):
-                before = len(history())
-                browser_record.unlink(missing_ok=True)
-                run("settings")
-                deadline = time.monotonic() + 5
-                while not browser_record.exists() and time.monotonic() < deadline:
-                    time.sleep(0.02)
-                opened = json.loads(browser_record.read_text())
-                assert opened["url"] == actual and opened["ldLibraryPath"] is None
-                assert pidfile.read_text() == first_pid
-                assert all("is-active" in row["args"] for row in history()[before:])
-            # Explicit start refreshes both services and the settings token after upgrades.
-            browser_record.unlink()
-            run("start")
-            assert pidfile.read_text() != first_pid
-            assert json.loads(ready.read_text())["url"] != actual
-            assert not browser_record.exists()
-            run("stop")
-            assert not pidfile.exists() and not ready.exists()
-            result = run("settings", check=False)
-            assert result.returncode and "openasrinput start" in result.stderr
-            assert not browser_record.exists() and config.read_bytes() == original_config
-            assert all(row["ldLibraryPath"] is None for row in history())
-            print(
-                "PASS packaged lifecycle: start both without browser, settings opens only, restart refreshes token, stop both, config preserved"
-            )
-        finally:
-            if pidfile.exists():
-                try:
-                    run("stop")
-                except (OSError, subprocess.SubprocessError):
-                    try:
-                        os.kill(int(pidfile.read_text()), signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+        run("start")
+        assert not ready.exists() and not browser_record.exists()
+        original_config = config.read_bytes()
+        for mode in ("--local", "--remote"):
+            child = subprocess.Popen([launcher, "settings", mode, "--no-open", "--port", "0", "--ready-file", ready],
+                                     env=env, stdout=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 10
+                while not ready.exists() and time.monotonic() < deadline:
+                    assert child.poll() is None
+                    time.sleep(0.05)
+                url = next(url for url in json.loads(ready.read_text())["urls"] if "127.0.0.1" in url)
+                origin, launch = url.split("/#settings=")
+                headers = {"X-Settings-Launch": launch, "Content-Type": "application/json"}
+                password = "test-only-password"
+                data = {"setup": mode == "--local", "password": password, "confirmPassword": password}
+                with urlopen(Request(origin + "/_settings/login", data=json.dumps(data).encode(), headers=headers)) as response:
+                    token = json.load(response)["token"]
+                for resource in ("/api/config", "/api/health", "/api/audio/calibration", "/audio-calibration.mjs"):
+                    with urlopen(Request(origin + resource, headers={"Authorization": "Bearer " + token})) as response:
+                        assert response.status == 200 and response.read()
+                with urlopen(Request(origin + "/_settings/exit", data=b"", headers=headers)):
+                    pass
+                assert child.wait(timeout=5) == 0 and not ready.exists()
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+        run("stop")
+        assert config.read_bytes() == original_config
+        assert all(row["ldLibraryPath"] is None for row in history())
+        print("PASS packaged lifecycle: on-demand local and remote login, exit, config preserved")
 
 
 if __name__ == "__main__":

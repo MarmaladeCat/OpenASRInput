@@ -2,11 +2,11 @@
 
 **English** | [简体中文](installation.zh-CN.md)
 
-This page describes Input 1.3.1 installation and the combined Input 1.3.1 + Portal 1.3.1 packages. Each component keeps its own product version.
+This page describes Input 1.14.0 installation and the combined Input 1.14.0 + Portal 1.14.0 packages. Each component keeps its own product version.
 
 ## Choose your installation
 
-- **Input + Portal:** one Windows x64 MSI, or one Linux amd64/ARM64 DEB containing both applications and private runtimes. These are intended for the [Input release downloads](https://github.com/MarmaladeCat/OpenASRInput/releases). On Windows leave Portal selected. On Linux open the DEB with a package manager, or run `sudo apt install ./OpenASRInput_1.3.1_linux_amd64_OpenASRPortal_1.3.1.deb` (use `arm64` for ARM64). Distribution dependencies may need network access.
+- **Input + Portal:** one Windows x64 MSI, or one Linux amd64/ARM64 DEB containing both applications and private runtimes. These are intended for the [Input release downloads](https://github.com/MarmaladeCat/OpenASRInput/releases). On Windows leave Portal selected. On Linux open the DEB with a package manager, or run `sudo apt install ./OpenASRInput_1.14.0_linux_amd64_OpenASRPortal_1.14.0.deb` (use `arm64` for ARM64). Distribution dependencies may need network access.
 - **Input alone:** use the standalone package if a Portal is already available. [Portal project](https://github.com/MarmaladeCat/OpenASRPortal), [downloads](https://github.com/MarmaladeCat/OpenASRPortal/releases), and [configuration guide](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/user-guide.md) explain deployment. Input does not recognize speech without a working local or remote Portal.
 
 Download the installer and its exact companion `filename.sha256`. Each checksum file contains one record for that installer only. On Linux run `sha256sum -c filename.sha256`; on Windows compare `Get-FileHash filename -Algorithm SHA256` with that record.
@@ -40,7 +40,7 @@ Windows maintenance and uninstall use the registered application directory, incl
 
 ### Retiring old Input directories
 
-After checking the actual configuration path in **Connection and About**, verifying your cards/settings in 1.3.1, and stopping old Input instances, these old defaults can be removed: Windows `%APPDATA%\OpenASRInput`; Linux `${XDG_CONFIG_HOME:-$HOME/.config}/openasrinput` and `/var/lib/openasr/input/<uid>`. They remain usable if explicitly selected by `OPENASRINPUT_CONFIG` or a registered custom installation path, so a legacy-looking name alone does not establish that a directory is unused.
+After checking the actual configuration path in **Connection and About**, verifying your cards/settings in 1.14.0, and stopping old Input instances, these old defaults can be removed: Windows `%APPDATA%\OpenASRInput`; Linux `${XDG_CONFIG_HOME:-$HOME/.config}/openasrinput` and `/var/lib/openasr/input/<uid>`. They remain usable if explicitly selected by `OPENASRINPUT_CONFIG` or a registered custom installation path, so a legacy-looking name alone does not establish that a directory is unused.
 
 For a genuinely fresh installation, archive any settings you need elsewhere, then remove the identified old defaults before the first new launch; otherwise one-time migration may restore them. Keep `/var/lib/OpenASR/input/<uid>` or `%ProgramData%\OpenASR\input\<SID>` for the current installation. Linux paths are case-sensitive. Package-managed files under `/usr`, `/etc`, and transient sockets under `/run/user` are integration files, not obsolete configuration backups.
 
@@ -50,7 +50,7 @@ For local full Pinyin as well as voice input, choose the matching `_Wanxiang` pa
 
 ### Windows x64
 
-1. Extract **all** of `OpenASRInput_1.3.1_windows_amd64_OpenASRPortal_1.3.1_Wanxiang.zip`. Run `Install.cmd` from the desktop account that will use Rime and elevate with that same account. Running only the MSI skips the Pinyin setup.
+1. Extract **all** of `OpenASRInput_1.14.0_windows_amd64_OpenASRPortal_1.14.0_Wanxiang.zip`. Run `Install.cmd` from the desktop account that will use Rime and elevate with that same account. Running only the MSI skips the Pinyin setup.
 2. Keep Portal selected in the MSI wizard. The kit installs Weasel 0.17.4 if absent and deploys Wanxiang for a fresh profile. Select Weasel in Windows input settings and allow dictionary compilation to finish. If interrupted, rerun `Install.cmd` from the same complete folder.
 3. Reinstallation reuses `%ProgramData%\OpenASR\Rime\<SID>`. Existing independent Weasel installations and external user directories are preserved; merge resources manually from `%ProgramData%\OpenASR\Rime\Resources` if needed. To uninstall the kit, select **OpenASR + Wanxiang full bundle** in Installed Apps.
 
@@ -59,7 +59,7 @@ For local full Pinyin as well as voice input, choose the matching `_Wanxiang` pa
 The full and lightweight editions replace each other as `openasrinput-portal`. APT installs `fcitx5`, `fcitx5-rime` and `librime-bin`, even if you use another frontend. Network access may be needed. On ARM64 replace `amd64` with `arm64`.
 
 ```bash
-sudo apt install ./OpenASRInput_1.3.1_linux_amd64_OpenASRPortal_1.3.1_Wanxiang.deb
+sudo apt install ./OpenASRInput_1.14.0_linux_amd64_OpenASRPortal_1.14.0_Wanxiang.deb
 sudo openasrinput-portal-setup --user "$USER" --no-open
 ```
 
@@ -75,7 +75,7 @@ The kit includes instructions and license notices (`README.md`, `ATTRIBUTION.md`
 
 Windows default uninstall retains settings. Clear **Keep configuration** in the product uninstaller to delete managed settings, keys, databases, caches and identified legacy defaults. The full kit has a separate Installed Apps entry with a default-off **Delete managed settings…** checkbox, covering its Rime data and the Weasel it installed too. Independent Rime and explicit external/source-run paths require separate cleanup.
 
-Linux: stop Input, then `sudo apt remove openasrinput-portal` (or the standalone packages). Both remove and purge retain user data. Erase only your Input data with `sudo rm -rf -- "/var/lib/OpenASR/input/$(id -u)"`. The entire `/var/lib/OpenASR` also contains Notes, Drafts, LocalASR, Rime and installer data: deleting it erases every product's keys, databases and models for all accounts.
+Linux: stop Input, then `sudo apt remove openasrinput-portal` (or the standalone packages). Both remove and purge retain user data. Erase only your Input data with `sudo rm -rf -- "/var/lib/OpenASR/input/$(id -u)"`. The entire `/var/lib/OpenASR` also contains Portal, LocalASR, Rime and installer data: deleting it erases every product's keys, databases and models for all accounts.
 
 Before deleting managed Rime data, inspect its standard directory links and unlink only pointers into your `/var/lib/OpenASR/rime/<uid>/`. Legacy copies can remain under `/var/lib/openasr`, XDG Input directories, `/etc/openasrportal` and `/var/lib/openasrportal`; inspect them separately. Explicit custom paths and old Docker volumes remain separate.
 

@@ -1,8 +1,10 @@
-# OpenASRInput 1.3.1 release notes
+# OpenASRInput 1.14.0 release notes
 
 **English** | [简体中文](release.zh-CN.md)
 
-Product and package versions are 1.3.1; public recognition protocol remains v1. Documentation is English-first with linked Chinese counterparts.
+Product and package versions are 1.14.0; public recognition protocol remains v1. Documentation is English-first with linked Chinese counterparts.
+
+Local and remote settings now start on demand. Sign in with a password and use Exit settings to close the temporary listener. The theme gallery accepts OpenASR Theme v1 files with both light and dark palettes.
 
 ## Capabilities
 
@@ -17,11 +19,13 @@ For `_Wanxiang.zip` (Windows) or `_Wanxiang.deb` (Linux), follow the [Wanxiang f
 
 Input requires [OpenASRPortal](https://github.com/MarmaladeCat/OpenASRPortal), locally or remotely. [Download Portal](https://github.com/MarmaladeCat/OpenASRPortal/releases) and follow its [configuration guide](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/user-guide.md). The Input release page is the intended home of combined Input + Portal installers.
 
-Standalone packages use `OpenASRInput_1.3.1_linux_amd64.deb`, `OpenASRInput_1.3.1_linux_arm64.deb`, or `OpenASRInput_1.3.1_windows_amd64.msi`. Combined packages append the included Portal version: `OpenASRInput_1.3.1_windows_amd64_OpenASRPortal_1.3.1.msi`, or `OpenASRInput_1.3.1_linux_<architecture>_OpenASRPortal_1.3.1.deb`. The Linux combined DEB owns both applications as `openasrinput-portal`; APT handles installation, replacement and removal. Packages include private Python; Linux still needs the desktop's input framework.
+Standalone packages use `OpenASRInput_1.14.0_linux_amd64.deb`, `OpenASRInput_1.14.0_linux_arm64.deb`, or `OpenASRInput_1.14.0_windows_amd64.msi`. Combined packages append the included Portal version: `OpenASRInput_1.14.0_windows_amd64_OpenASRPortal_1.14.0.msi`, or `OpenASRInput_1.14.0_linux_<architecture>_OpenASRPortal_1.14.0.deb`. The Linux combined DEB owns both applications as `openasrinput-portal`; APT handles installation, replacement and removal. Packages include private Python; Linux still needs the desktop's input framework.
 
 GitHub Release attachments contain only packages and an exact `filename.sha256` companion for each, with one checksum record. Read the [user guide](user-guide.md) and [installation guide](installation.md) online. Local source builds retain documentation archives, manifest.json, and SHA256SUMS for the complete collected directory. Build manifests are not platform certification.
 
 ## Recognition and settings
+
+Settings open in an on-demand system WebView with a browser fallback. A quieter sidebar and ruled sections keep forms readable. Hidden pages suspend service polling and refresh on return.
 
 Settings use a sidebar, compact toolbar and grouped cards with consistent light/dark themes. The logo returns to Appearance without discarding edits; version and input-service status stay in the navigation area on narrow screens. The toolbar measures the local settings API's HTTP round trip, separately from Portal recognition latency. If status polling fails, the page marks input-service status as unknown until it recovers.
 
@@ -35,7 +39,7 @@ Local settings pages have independent, server-enforced lifetimes: 20 minutes by 
 
 Settings use an English/Chinese language dropdown and retain in-progress form values when switching. Portal's combined management UI adds inline upstream editing, panel-local connection results, and proxy availability/latency testing.
 
-Combined installers include Input 1.3.1 and independently versioned Portal 1.3.1 with genuine Bailian/Soniox streaming, Boson AI Higgs STT and per-upstream HTTP/HTTPS proxy selection. Boson uploads the complete round and returns text after recording stops, without local silence segmentation or word-by-word previews. The Input protocol remains v1.
+Combined installers include Input 1.14.0 and independently versioned Portal 1.14.0 with genuine Bailian/Soniox streaming, Boson AI Higgs STT and per-upstream HTTP/HTTPS proxy selection. Boson uploads the complete round and returns text after recording stops, without local silence segmentation or word-by-word previews. The Input protocol remains v1.
 
 Windows x64 and Linux amd64/ARM64 combined installers, fixed per-user configuration beneath the OpenASR root, legacy migration, setup-on-demand after installation, and upper-right Chinese/English page switching are described in [installation.md](installation.md).
 

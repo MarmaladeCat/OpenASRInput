@@ -9,9 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    executable = os.environ.get("OPENASRINPUT_TEST_ELECTRON")
-    if not executable:
-        raise SystemExit("Set OPENASRINPUT_TEST_ELECTRON to an explicit Electron test executable")
+    executable = "node"
     (ROOT / "test-results").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(
         prefix="settings-sandbox-", dir=ROOT / "test-results"
@@ -20,7 +18,6 @@ def main():
         env = dict(os.environ)
         for name in ("DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "XMODIFIERS"):
             env.pop(name, None)
-        env["ELECTRON_OZONE_PLATFORM_HINT"] = "x11"
         env["XDG_SESSION_TYPE"] = "x11"
         # Deep submodule sandboxes exceed the Unix-domain socket path limit.
         env["OPENASRINPUT_DEFAULT_SOCKET"] = str(ROOT / "test-results/settings.sock")

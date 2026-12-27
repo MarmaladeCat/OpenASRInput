@@ -27,7 +27,7 @@ python scripts/test.py setup --suite windows-native
 python scripts/test.py run --suite windows-native --execution-host virtual-machine
 ```
 
-The runner prepares product test environments, UI tools, and `src`/`tests` search paths. UI uses Electron 44.4.5 and points `OPENASRINPUT_TEST_PYTHON` to this product's venv. Direct manifest debugging requires the same environment. On physical Windows set execution-host to physical.
+The runner prepares product test environments, UI tools, and `src`/`tests` search paths. UI uses Playwright 1.56.1 / Chromium and points `OPENASRINPUT_TEST_PYTHON` to this product's venv. Direct manifest debugging requires the same environment. On physical Windows set execution-host to physical.
 Native setup invokes `prepare_windows.ps1`; run invokes `check_windows_editor.py`. The pinned .NET SDK is SHA-512-verified and stored in `.cache/functional/windows/`.
 Native setup also uses Node.js/npm and the lockfile under `tests/windows_editor/web/` to bundle real CodeMirror and ProseMirror locally. The empty/populated/cleared matrix includes HTML controls, nested paragraphs and two placeholder strategies; preview and final delivery are tested separately. See [editor acceptance](../../docs/testing.md#windows-editor-compatibility) for scope.
 The editor includes a real WPF provider-fault fixture. Its Value getter can fail before/after text delivery while TextPattern remains usable; a no-evidence mode must retain panel-only preview and reject commits without modifying text. Native, WPF, and Chromium controls also switch read-only on/off during a bound round to verify revocation and recovery.

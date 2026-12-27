@@ -151,13 +151,14 @@ def main():
         "--config",
         help="explicit configuration file (default: OpenASR/input/<OS identity>/input.json)",
     )
-    settings.add_argument(
-        "--port", type=int, default=int(os.environ.get("OPENASRINPUT_SETTINGS_PORT", "10088"))
-    )
+    mode = settings.add_mutually_exclusive_group()
+    mode.add_argument("--local", action="store_true")
+    mode.add_argument("--remote", action="store_true")
+    settings.add_argument("--port", type=int)
     settings.add_argument(
         "--no-open",
         action="store_true",
-        help="print the local settings URL without opening a browser",
+        help="print settings links instead of opening a window",
     )
     settings.add_argument(
         "--ready-file", help="private readiness record for the user-level settings launcher"
@@ -185,6 +186,8 @@ def main():
     if args.command == "settings":
         import asyncio
 
+        if args.port is None:
+            args.port = 10188 if args.remote else int(os.getenv("OPENASRINPUT_SETTINGS_PORT", "10088"))
         if not 0 <= args.port <= 65535:
             parser.error("settings port must be between 0 and 65535")
         from ..presentation.settings_server import serve
@@ -192,13 +195,14 @@ def main():
         try:
             asyncio.run(
                 serve(
-                    store, port=args.port, open_window=not args.no_open, ready_file=args.ready_file
+                    store, port=args.port, open_window=not args.no_open,
+                    ready_file=args.ready_file, mode="remote" if args.remote else "local",
                 )
             )
         except KeyboardInterrupt:
             pass
         except OSError as error:
-            parser.exit(1, f"设置页无法监听 127.0.0.1:{args.port}：{error}\n")
+            parser.exit(1, f"设置页启动失败（端口 {args.port}）：{error}\n")
         return
 
     from ..application.connection_config import effective_config, require_connection

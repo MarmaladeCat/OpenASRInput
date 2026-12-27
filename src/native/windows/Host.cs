@@ -61,7 +61,8 @@ internal sealed class Host : Forms.Form
         keyboardHook = Native.SetWindowsHookExW(13, keyboardCallback, Native.GetModuleHandleW(null), 0);
         keyboardHookError = keyboardHook != 0 ? 0 : Marshal.GetLastWin32Error();
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("设置", null, (_, _) => Program.Send("0\tEVENT\tsettings"));
+        menu.Items.Add("设置页面-本地", null, (_, _) => Program.Send("0\tEVENT\tsettings"));
+        menu.Items.Add("设置页面-远程", null, (_, _) => Program.Send("0\tEVENT\tsettings-remote"));
         menu.Items.Add("取消本轮语音", null, (_, _) => { Clear(); Program.Send("0\tEVENT\tcancel"); });
         menu.Items.Add("退出", null, (_, _) => Program.Send("0\tEVENT\tquit"));
         tray = new Forms.NotifyIcon

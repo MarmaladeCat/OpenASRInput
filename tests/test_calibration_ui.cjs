@@ -1,5 +1,5 @@
 // Real settings UI and Python calibration state machine; synthetic audio/cloud only.
-const { app, BrowserWindow } = require('electron');
+const browser = require('./browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,12 +7,9 @@ const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
 const temporary = fs.mkdtempSync(path.join(root, 'test-results', 'calibration-ui-'));
-app.setPath('userData', path.join(temporary, 'browser'));
-app.disableHardwareAcceleration();
-if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'x11');
 let window, python;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const js = (value) => window.webContents.executeJavaScript(value);
+const js = (value) => window.evaluate(value);
 async function wait(expression) {
   for (let i = 0; i < 300; i++) {
     if (await js(expression)) return;
@@ -30,7 +27,6 @@ const state = (value) =>
   `document.getElementById('calibration-status').dataset.state === '${value}'`;
 
 async function run() {
-  await app.whenReady();
   const windowsPackage = process.env.OPENASRINPUT_TEST_WINDOWS_PACKAGE_ROOT;
   const fixture = path.join(root, 'tests/calibration_ui_server.py');
   python = spawn(
@@ -63,13 +59,8 @@ async function run() {
     if (i > 200 || python.exitCode !== null) throw new Error('Fixture did not start');
     await sleep(25);
   }
-  window = new BrowserWindow({
-    width: 1200,
-    height: 1000,
-    show: false,
-    webPreferences: { contextIsolation: true, nodeIntegration: false }
-  });
-  await window.loadURL(JSON.parse(fs.readFileSync(ready)).url);
+  window = await browser.page(1200, 1000);
+  await window.goto(JSON.parse(fs.readFileSync(ready)).url);
   await require('./language_ui.cjs').language(window, 'zh-CN');
   await wait("document.getElementById('calibration-passage').textContent.length > 20");
   await click('tab-audio');
@@ -98,7 +89,7 @@ async function run() {
   await sleep(100);
   fs.writeFileSync(
     path.join(root, 'test-results/calibration-verified.png'),
-    (await window.webContents.capturePage()).toPNG()
+    await window.screenshot()
   );
   await click('calibration-apply');
   await wait(state('saved'));
@@ -129,14 +120,13 @@ run()
     finish(1);
   });
 async function finish(code) {
-  if (window && !window.isDestroyed()) window.destroy();
   if (python && python.exitCode === null) {
     const exited = new Promise((resolve) => python.once('exit', resolve));
     python.kill();
     await exited;
   }
-  // Chromium keeps cache handles until Electron exits on Windows. Preserve the
+  // Chromium keeps cache handles until Chromium exits on Windows. Preserve the
   // isolated test-results sandbox, as the other settings UI regressions do.
   if (process.platform !== 'win32') fs.rmSync(temporary, { recursive: true, force: true });
-  app.exit(code);
+  return browser.finish(code);
 }

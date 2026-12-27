@@ -40,6 +40,8 @@ def main():
             "--add-data",
             str(ROOT / "src/openasrinput/presentation/web") + ":openasrinput/presentation/web",
             "--add-data",
+            str(ROOT / "src/openasrinput/desktop_window.py") + ":openasrinput",
+            "--add-data",
             str(ROOT / "src/openasrinput/presentation/branding")
             + ":openasrinput/presentation/branding",
             str(ROOT / "packaging/openasrinput"),

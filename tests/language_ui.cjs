@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 async function language(window, value) {
-  await window.webContents.executeJavaScript(`import('/i18n.mjs').then(() => {
+  await window.evaluate(`import('/i18n.mjs').then(() => {
     const control = document.querySelector('[data-language-select]');
     control.value = '${value}';
     control.dispatchEvent(new Event('change'));
@@ -12,7 +12,7 @@ async function language(window, value) {
 }
 
 async function verifyLanguages(window) {
-  const js = (code) => window.webContents.executeJavaScript(code);
+  const js = (code) => window.evaluate(code);
   await js(`document.getElementById('portal-url').value='http://127.0.0.1:19876';
     document.getElementById('portal-url').dispatchEvent(new Event('input', {bubbles:true}));`);
   await language(window, 'en');
@@ -48,10 +48,10 @@ async function verifyLanguages(window) {
   await language(window, 'en');
   fs.writeFileSync(
     path.join(__dirname, '../test-results/settings-english.png'),
-    (await window.webContents.capturePage()).toPNG()
+    await window.screenshot()
   );
-  const size = window.getContentSize();
-  window.setContentSize(390, 844);
+  const size = window.viewportSize();
+  await window.resize(390, 844);
   await language(window, 'en');
   assert.equal(
     await js('document.documentElement.scrollWidth <= innerWidth'),
@@ -60,14 +60,14 @@ async function verifyLanguages(window) {
   );
   fs.writeFileSync(
     path.join(__dirname, '../test-results/settings-english-mobile.png'),
-    (await window.webContents.capturePage()).toPNG()
+    await window.screenshot()
   );
-  window.setContentSize(...size);
+  await window.resize(size.width, size.height);
   await language(window, 'zh-CN');
   assert.equal(await js('document.getElementById("save").textContent.trim()'), '保存设置');
   assert.equal(await js('document.getElementById("portal-url").value'), 'http://127.0.0.1:19876');
   await language(window, 'en');
-  await window.loadURL(await js('location.href'));
+  await window.goto(await js('location.href'));
   assert.equal(
     await js('import("/i18n.mjs").then(() => document.documentElement.lang)'),
     'en',

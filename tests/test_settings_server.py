@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from openasrinput.entrypoints.windows import open_existing
 from openasrinput.infrastructure.config import ROOT, ConfigStore
 
 try:
@@ -20,6 +21,33 @@ except ImportError:
 
 @unittest.skipIf(web is None, "optional settings dependency is not installed")
 class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_local_grant_is_never_accepted_on_remote_listener(self):
+        from openasrinput.settings_host import SettingsHost
+
+        password = "temporary-settings-password"
+        for remote in (False, True):
+            host = SettingsHost("Input", remote)
+            settings = SettingsServer(self.store, host=host)
+            async with TestServer(settings.app()) as server:
+                host.origins = {str(server.make_url("/")).rstrip("/")}
+                url = server.make_url("/_settings/login")
+                headers = {"X-Settings-Launch": host.key}
+                data = {"setup": True, "password": password, "confirmPassword": password}
+                self.assertEqual((await self.client.post(url, json=data)).status, 403)
+                if not remote:
+                    self.assertEqual((await self.client.post(url, headers=headers, json=data)).status, 200)
+                    self.assertNotIn(password, settings.auth.path.read_text())
+                saved = await self.client.post(url, headers=headers, json={"remembered": True})
+                self.assertEqual(saved.status, 401 if remote else 200)
+                response = await self.client.post(url, headers=headers, json={"password": password})
+                self.assertEqual(response.status, 200)
+                session = (await response.json())["token"]
+                self.assertNotEqual(session, host.key)
+                config = server.make_url("/api/config")
+                self.assertEqual((await self.client.get(config, headers=headers)).status, 401)
+                auth = {"Authorization": "Bearer " + session}
+                self.assertEqual((await self.client.get(config, headers=auth)).status, 200)
+
     async def test_occupied_port_fails_without_fallback_or_ready_record(self):
         ready = Path(self.directory.name) / "ready.json"
         with socket.socket() as reservation:
@@ -110,7 +138,10 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
             return True
 
         portal = "http://127.0.0.1:12345/admin"
-        with patch("openasrinput.presentation.settings_server.webbrowser.open", browser):
+        with (
+            patch("openasrinput.presentation.settings_server.open_window", return_value=False),
+            patch("openasrinput.presentation.settings_server.webbrowser.open", browser),
+        ):
             task = asyncio.create_task(self.settings.open_settings(portal, timeout=5))
             try:
                 input_url, _ = await asyncio.wait_for(opened.get(), 2)
@@ -129,6 +160,23 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
+
+    async def test_second_windows_launch_uses_running_settings_server_and_fresh_window(self):
+        ready = Path(self.directory.name) / "ready.json"
+        url = self.settings.origin + "/#token=" + self.settings.token
+        ready.write_text(json.dumps({"url": url}), encoding="utf-8")
+        with (
+            patch("openasrinput.presentation.settings_server.open_window", return_value=True) as window,
+            patch("webbrowser.open") as browser,
+        ):
+            self.assertTrue(await asyncio.to_thread(open_existing, ready))
+            await asyncio.gather(*self.settings.browser_tasks)
+            window.assert_called_once()
+            destination, title = window.call_args.args
+            self.assertEqual(title, "OpenASRInput")
+            self.assertTrue(destination.startswith(self.settings.origin + "/?launch="))
+            self.assertEqual(urlsplit(destination).fragment, "token=" + self.settings.token)
+            browser.assert_not_called()
 
     async def test_existing_instance_browser_launch_requires_session_and_http_url(self):
         with patch.object(self.settings, "open_settings") as open_settings:

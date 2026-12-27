@@ -33,4 +33,4 @@ Reversible inline preview requires more capabilities than final insertion. Rende
 
 Input owns devices, appearance, shortcuts, Portal connections, and text-editing connections. Personal hotwords persist through Portal APIs. Connection switching revalidates origin, key, and profile; old callbacks cannot overwrite a new connection.
 
-Input performs no model inference and requires no Notes/Drafts database. Text-command and ordinary ASR connections use separate credentials. See [development](development.md) and [testing](testing.md) for builds/native acceptance.
+Input delegates recognition to Portal. Text-command and ordinary ASR connections use separate credentials. See [development](development.md) and [testing](testing.md) for builds/native acceptance.

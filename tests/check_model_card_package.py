@@ -17,7 +17,6 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
-    parser.add_argument("--electron", type=Path, required=True)
     parser.add_argument("--deepseek-config", type=Path)
     args = parser.parse_args()
     results = ROOT / "test-results"
@@ -32,7 +31,7 @@ def main():
                 [
                     "xvfb-run",
                     "-a",
-                    str(args.electron.resolve()),
+                    "node",
                     str(ROOT / "tests" / test),
                 ],
                 env=env,
@@ -88,7 +87,14 @@ def main():
                     if process.poll() is not None:
                         raise RuntimeError("Packaged settings exited")
                     time.sleep(0.1)
-                origin, token = json.loads(ready.read_text())["url"].split("/#token=")
+                origin, launch = json.loads(ready.read_text())["url"].split("/#settings=")
+                password = "test-only-password"
+                with urlopen(Request(
+                    origin + "/_settings/login",
+                    data=json.dumps({"setup": True, "password": password, "confirmPassword": password}).encode(),
+                    headers={"Content-Type": "application/json", "X-Settings-Launch": launch},
+                ), timeout=5) as session:
+                    token = json.load(session)["token"]
 
                 def api(path, body=None, method=None):
                     request = Request(

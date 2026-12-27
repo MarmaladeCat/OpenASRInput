@@ -1,7 +1,6 @@
-"""Independent loopback settings UI; no Notes/Drafts implementation imports."""
+"""Independent settings UI for OpenASRInput."""
 
 import asyncio
-import json
 import logging
 import secrets
 import time
@@ -16,10 +15,13 @@ from ..adapters.audio_devices import devices as audio_devices
 from ..adapters.portal import PortalClient, PortalRequestError
 from ..adapters.text_edit import TextEditor
 from ..application.calibration import ACTIVE, Calibration
+from ..desktop_window import open_window
 from ..infrastructure.config import ConfigConflict, ConfigStore, atomic_json
 from ..infrastructure.model_cards import merge_cards, require_complete
 from ..infrastructure.portal_cards import merge_cards as merge_portal_cards
 from ..infrastructure.portal_cards import validate_card as validate_portal_card
+from ..settings_host import SettingsHost
+from .settings_auth import SettingsAuth
 from .themes import public_themes
 
 ASSETS = Path(__file__).with_name("web")
@@ -27,8 +29,10 @@ BRANDING = Path(__file__).with_name("branding")
 
 
 class SettingsServer:
-    def __init__(self, store=None, *, clock=time.time):
+    def __init__(self, store=None, *, clock=time.time, host=None):
         self.store = store or ConfigStore()
+        self.host = host
+        self.auth = SettingsAuth(self.store.path, host) if host else None
         self.clock = clock
         self.token = secrets.token_urlsafe(32)
         self.page_sessions = {}
@@ -46,13 +50,10 @@ class SettingsServer:
         self.browser_loads[nonce] = loaded
         url = self.origin + "/?launch=" + nonce + "#token=" + self.token
         try:
-            await asyncio.to_thread(webbrowser.open, url, new=2)
+            if not await asyncio.to_thread(open_window, url, "OpenASRInput"):
+                await asyncio.to_thread(webbrowser.open, url, new=2)
             if portal_url:
-                try:
-                    await asyncio.wait_for(loaded.wait(), timeout)
-                except asyncio.TimeoutError:
-                    logging.warning("Input settings browser did not load before Portal launch")
-                await asyncio.to_thread(webbrowser.open, portal_url, new=2, autoraise=True)
+                await self.open_after_navigation(loaded, portal_url, timeout)
         finally:
             self.browser_loads.pop(nonce, None)
 
@@ -64,6 +65,17 @@ class SettingsServer:
         task = asyncio.create_task(self.open_settings(portal_url))
         self.browser_tasks.add(task)
         task.add_done_callback(self.browser_tasks.discard)
+
+    async def open_after_navigation(self, loaded, portal_url, timeout=20):
+        try:
+            await asyncio.wait_for(loaded.wait(), timeout)
+        except asyncio.TimeoutError:
+            logging.warning("Input settings did not load before Portal launch")
+        finally:
+            if self.browser_loads.get("") is loaded:
+                self.browser_loads.pop("")
+        if not await asyncio.to_thread(open_window, portal_url, "OpenASRPortal"):
+            await asyncio.to_thread(webbrowser.open, portal_url, new=2, autoraise=True)
 
     async def close_browsers(self, app):
         await self.calibration.close()
@@ -131,15 +143,22 @@ class SettingsServer:
             await asyncio.gather(task, return_exceptions=True)
             self.page_sessions.clear()
 
+    def new_session(self):
+        config, _ = self.store.read()
+        token = secrets.token_urlsafe(32)
+        session = self.session_deadline(config["settings"]["timeoutMinutes"])
+        self.page_sessions[token] = session
+        return web.json_response({"token": token, "settingsSession": self.session_view(session)})
+
+    async def login(self, request):
+        await self.auth.login(request)
+        return self.new_session()
+
     async def page_session(self, request):
         if request.method == "POST":
             if not request["launcher"]:
                 raise web.HTTPForbidden(text="请通过 settings 命令重新打开设置")
-            config, _ = self.store.read()
-            token = secrets.token_urlsafe(32)
-            session = self.session_deadline(config["settings"]["timeoutMinutes"])
-            self.page_sessions[token] = session
-            return web.json_response({"token": token, "settingsSession": self.session_view(session)})
+            return self.new_session()
         if request["launcher"]:
             raise web.HTTPUnauthorized(text="请通过 settings 命令重新打开设置")
         return web.json_response({"settingsSession": self.session_view(request["page_session"])})
@@ -150,7 +169,9 @@ class SettingsServer:
             if request.path.startswith("/api/"):
                 await self.prune_sessions()
                 authorization = request.headers.get("Authorization", "")
-                request["launcher"] = secrets.compare_digest(authorization, "Bearer " + self.token)
+                request["launcher"] = self.host is None and secrets.compare_digest(
+                    authorization.encode(), ("Bearer " + self.token).encode()
+                )
                 token = authorization.removeprefix("Bearer ")
                 session = (
                     self.page_sessions.get(token) if authorization.startswith("Bearer ") else None
@@ -159,7 +180,7 @@ class SettingsServer:
                     raise web.HTTPUnauthorized(text="设置会话已失效，请重新打开设置")
                 request["page_session"] = session
                 request["page_token"] = token if session is not None else None
-                if request.headers.get("Origin") not in (None, self.origin):
+                if self.host is None and request.headers.get("Origin") not in (None, self.origin):
                     raise web.HTTPForbidden(text="设置请求来源无效")
                 if request.path == "/api/settings/open" and not request["launcher"]:
                     raise web.HTTPForbidden(text="请通过 settings 命令重新打开设置")
@@ -190,6 +211,10 @@ class SettingsServer:
     def app(self):
         app = web.Application(middlewares=[self.boundary], client_max_size=8 * 1024 * 1024)
         app.router.add_get("/", self.asset)
+        app.router.add_get("/{name:settings-access\\.js}", self.asset)
+        if self.auth:
+            app.router.add_get("/_settings/info", self.auth.info)
+            app.router.add_post("/_settings/login", self.login)
         app.router.add_get("/branding/logo.svg", self.logo)
         app.router.add_get("/{name:settings\\.(?:css|mjs)}", self.asset)
         app.router.add_get("/{name:personal-hotwords\\.mjs}", self.asset)
@@ -198,7 +223,7 @@ class SettingsServer:
         app.router.add_get("/{name:audio-calibration\\.mjs}", self.asset)
         app.router.add_get("/{name:settings-session\\.mjs}", self.asset)
         app.router.add_get(
-            "/{name:(?:i18n|messages|dynamic-messages|error-messages)\\.mjs}", self.asset
+            "/{name:(?:themes|i18n|messages|dynamic-messages|error-messages)\\.mjs}", self.asset
         )
         app.router.add_get("/api/config", self.config)
         app.router.add_get("/api/health", self.health)
@@ -435,23 +460,26 @@ class SettingsServer:
 
 
 async def serve(
-    store, *, port=10088, open_window=True, ready_file=None, announce=True, portal_settings_url=""
+    store, *, port=10088, open_window=True, ready_file=None, announce=True, portal_settings_url="",
+    mode="local", host=None,
 ):
-    server = SettingsServer(store)
-    runner = web.AppRunner(server.app())
-    await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", port)
-    try:
-        await site.start()
-        actual_port = site._server.sockets[0].getsockname()[1]
-        server.origin = f"http://127.0.0.1:{actual_port}"
-        url = server.origin + "/#token=" + server.token
+    host = host or SettingsHost("OpenASRInput", mode == "remote")
+    server = SettingsServer(store, host=host)
+
+    def ready(info):
         if ready_file:
-            atomic_json(ready_file, {"url": url})
-        if announce:
-            print(json.dumps({"settingsUrl": url, "configPath": str(store.path)}), flush=True)
-        if open_window:
-            server.queue_open(portal_settings_url)
-        await asyncio.Event().wait()
+            atomic_json(Path(ready_file), {"url": info["settingsUrl"], "urls": info["urls"]})
+        if portal_settings_url and not host.remote:
+            parsed = urlsplit(portal_settings_url)
+            if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username:
+                raise ValueError("Portal 设置地址必须为 HTTP/HTTPS 网页")
+            loaded = server.browser_loads[""] = asyncio.Event()
+            task = asyncio.create_task(server.open_after_navigation(loaded, portal_settings_url))
+            server.browser_tasks.add(task)
+            task.add_done_callback(server.browser_tasks.discard)
+
+    try:
+        await host.run(server.app(), port, "/", display=open_window, ready=ready, announce=announce)
     finally:
-        await runner.cleanup()
+        if ready_file and host.origins:
+            Path(ready_file).unlink(missing_ok=True)

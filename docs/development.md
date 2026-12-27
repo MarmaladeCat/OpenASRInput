@@ -17,9 +17,11 @@ bash scripts/start.sh demo
 bash scripts/start.sh settings
 ```
 
-On Windows use `py -3.12 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -e ".[portal]"` and `.venv\Scripts\python.exe -m openasrinput settings`. Point `OPENASRINPUT_CONFIG` at a file in an ignored directory. Demo tests in-memory preedit, not native text delivery.
+On Windows use `py -3.12 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -e ".[portal,desktop]"` and `.venv\Scripts\python.exe -m openasrinput settings`. Point `OPENASRINPUT_CONFIG` at a file in an ignored directory. Demo tests in-memory preedit, not native text delivery.
 
-Linux native builds need the relevant input-method development libraries; Windows needs .NET/C++ tools. Node/Electron serve only page/panel regression tests, not the Python runtime. See [architecture](architecture.md) for source responsibilities.
+`desktop_window.py` runs outside the daemon, using WebView2 or the Linux system Python with GI and WebKitGTK 4.1. Keep the helper as a file in frozen builds. Pass the session URL through stdin. Exercise `OPENASR_UI=browser` separately from a real window.
+
+Linux native builds need the relevant input-method development libraries; Windows needs .NET/C++ tools. Node/Playwright serve only page/panel regression tests, not the Python runtime. See [architecture](architecture.md) for source responsibilities.
 
 ## Changes and checks
 
@@ -51,7 +53,7 @@ Windows native packaging and test setup explicitly rebuild the bridge before pub
 
 `build.py` is public; `build_portable_deb.py` assembles the pinned Linux environment, `build_deb.py/build_runtime.py` assemble packages/private Python, `build_windows.py` builds Windows bridge/MSI, and `windows_replacement.py` handles replacement/uninstall. `build-native.sh` supports standalone native development; `package_gnome.py` manages extension packages.
 
-`container_matrix.py` and `desktop_matrix.py/desktop_targets.py` run OS/desktop matrices. `check_gnome_panel.py/check_settings.py/check_electron.py` are isolated graphical checks; `check_git_payload.py` checks standalone source payloads.
+`container_matrix.py` and `desktop_matrix.py/desktop_targets.py` run OS/desktop matrices. `check_gnome_panel.py/check_settings.py` are isolated graphical checks; `check_git_payload.py` checks standalone source payloads.
 
 ## Releases and documentation
 
@@ -59,7 +61,7 @@ Public package filenames are `OpenASRInput_<version>_<os>_<architecture>.<extens
 
 For a docs-only preview, create `test-results/`, then run `python scripts/release.py --docs test-results/product-docs.zip`. All authored Markdown, images, and linked attachments retain their original bytes and relative paths. Flat releases include `release.md` / `release.zh-CN.md` beside identical README copies to keep language links valid.
 
-VERSION and tool metadata are **1.3.1**. Candidates go to `.cache/build/artifacts/<os>/<arch>/<variant>/`; `scripts/release.py` publishes successful candidates to `release/1.3.1/`, never dist/. The version directory contains flat packages, complete docs ZIP, bilingual READMEs, manifest, and SHA256SUMS.
+VERSION and tool metadata are **1.14.0**. Candidates go to `.cache/build/artifacts/<os>/<arch>/<variant>/`; `scripts/release.py` publishes successful candidates to `release/1.14.0/`, never dist/. The version directory contains flat packages, complete docs ZIP, bilingual READMEs, manifest, and SHA256SUMS.
 
 The publisher checks version, architecture, unique candidates, and hashes. Other platforms merge only with matching source provenance. Old receipts cannot establish new candidates after source/docs changes; rebuild relevant targets. Record builds and platform acceptance separately.
 

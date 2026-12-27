@@ -6,7 +6,7 @@ For integrators and bridge developers. Input is a Portal client, not an HTTP rec
 
 ## Portal connection
 
-Configuration stores a Portal HTTP(S) origin, client ASR key, and optional profileId. Admin passwords, Notes tokens, and cloud-provider keys cannot replace the ASR key. HTTP uses `Authorization: Bearer <ASR_KEY>`, rejects redirects, and requires a same-origin WS path belonging to the created sessionId.
+Configuration stores a Portal HTTP(S) origin, client ASR key, and optional profileId. Admin passwords and cloud-provider keys cannot replace the ASR key. HTTP uses `Authorization: Bearer <ASR_KEY>`, rejects redirects, and requires a same-origin WS path belonging to the created sessionId.
 
 Order: GET `/v1/capabilities` and `/v1/profiles` → POST `/v1/sessions` → connect to returned streamPath with a single-use ticket → wait for `session.ready` → upload PCM and consume events → `audio.end` → await terminal events. Creation includes `purpose:"dictation"`, optional clientRequestId/profileId, and `audio:{encoding:"pcm_s16le",sampleRate:16000,channels:1}`.
 
@@ -46,7 +46,7 @@ For dictation display/commit only, ASCII padding spaces after Chinese `。！？
 
 ## Settings and personal hotwords
 
-The local settings page defaults to loopback port 10088. The local launch credential creates an independent page token via `POST /api/settings/session`; `GET` retrieves that page's unchanged deadline. Protected `/api/` requests verify token, expiry, and origin. `settings.timeoutMinutes` is an integer from 0 to 525600, default 20; 0 disables page expiry. A changed duration saved by that page resets its deadline; ordinary requests and reloads do not. Expired page tokens cannot open or mint another session. The local launcher credential remains valid for the settings service lifetime so the settings command can open a fresh page. This is an internal configuration UI, not remote management or third-party database access. Saves check concurrent configuration versions; refresh before editing after a conflict.
+The local listener defaults to loopback port 10088; explicit remote mode uses 0.0.0.0:10188. The page sends the link fragment as `X-Settings-Launch` to `/_settings/info`, `POST /_settings/login` and `POST /_settings/exit`. Login returns an independent page token; the link alone cannot read configuration. `GET /api/settings/session` returns the original deadline. Protected requests check bearer, expiry and origin. `settings.timeoutMinutes` is an integer from 0 to 525600, default 20; 0 disables page expiry. Changing the duration resets this page's deadline; ordinary requests and reloads do not. Refresh after a concurrent save conflict.
 
 Personal hotwords use Portal `/v1/hotwords`: GET retrieves revision; PATCH changes settings; arrays replace as a whole. On 409 refresh and reconcile. `/v1/hotwords/catalog` and individual dictionary downloads only supply candidates; add words and save the personal list to enable them. The same key shares a list; different keys are isolated.
 

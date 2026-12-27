@@ -188,15 +188,25 @@ def build(output, framework="auto", native_build=None, runtime_dir=None, *, stag
             package_extensions(stage / "usr/share/gnome-shell/extensions")
         desktop = stage / "usr/share/applications/openasrinput.desktop"
         desktop.parent.mkdir(parents=True)
-        desktop.write_text(
-            "[Desktop Entry]\nType=Application\nName=OpenASRInput 设置\nExec=/usr/bin/openasrinput settings\nIcon=openasrinput\nTerminal=false\nCategories=Utility;Accessibility;\n"
-        )
+        for mode, label in (("local", "本地"), ("remote", "远程")):
+            entry = desktop if mode == "local" else desktop.with_name("openasrinput-remote.desktop")
+            entry.write_text(
+                f"[Desktop Entry]\nType=Application\nName=OpenASRInput 设置页面-{label}\n"
+                f"Exec=/usr/bin/openasrinput settings --{mode}\n"
+                "Icon=openasrinput\nTerminal=false\nCategories=Utility;Accessibility;\n"
+            )
+        shutil.copy2(ROOT / "packaging/tray.py", stage / "usr/lib/openasrinput/tray.py")
         icon = stage / "usr/share/icons/hicolor/scalable/apps/openasrinput.svg"
         icon.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / "src/openasrinput/presentation/branding/logo.svg", icon)
         # Registered at install time; per-user activation writes the socket config.
         units = stage / "usr/lib/systemd/user"
         units.mkdir(parents=True)
+        (units / "openasrinput-tray.service").write_text(
+            "[Unit]\nDescription=OpenASRInput tray\nPartOf=openasrinput.service\n"
+            "After=graphical-session.target\n[Service]\n"
+            "ExecStart=/usr/bin/python3 -I -B /usr/lib/openasrinput/tray.py\n"
+        )
         for name, command in (
             ("openasrinput.service", "run-daemon"),
             ("openasrinput-settings.service", "settings-server --no-open"),
@@ -291,7 +301,7 @@ def build(output, framework="auto", native_build=None, runtime_dir=None, *, stag
             + ", "
             + native_depends
             + ", libxrandr2, pulseaudio-utils\n"
-            "Recommends: xdg-utils\n"
+            "Recommends: xdg-utils, python3-gi, gir1.2-ayatanaappindicator3-0.1, gir1.2-webkit2-4.1\n"
             f"Description: Independent cursor dictation with Portal ASR and {framework}\n"
             " Native exclusive dictation, editable preview, waveform and local settings.\n"
             " Configure a remote or local OpenASRPortal and its dedicated ASR access key.\n"

@@ -41,6 +41,7 @@ class WindowsBridge:
         self.errors = deque(maxlen=20)
         self.serial = 0
         self.on_settings = None
+        self.on_remote_settings = None
         self.quit_requested = False
         self.warning = ""
         self.last_commit_error = ""
@@ -92,6 +93,9 @@ class WindowsBridge:
         if value[2] == "settings":
             if self.on_settings:
                 self.on_settings()
+        elif value[2] == "settings-remote":
+            if self.on_remote_settings:
+                self.on_remote_settings()
         elif value[2] == "quit":
             self.quit_requested = True
         else:

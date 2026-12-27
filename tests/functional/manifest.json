@@ -15,6 +15,7 @@
       "tests/functional/prepare_windows.ps1"
     ]
   ],
+  "prepareUI": [["node", "tests/setup_browser.cjs"]],
   "cases": [
     {
       "id": "connection-preflight",
@@ -146,7 +147,7 @@
       "title": "设置、模型卡与连接检测",
       "expected": "真实设置页面读写临时配置，逐卡检测和错误提示符合预期。上游为测试夹具。",
       "command": [
-        "{electron}",
+        "node",
         "tests/test_settings_ui.cjs"
       ]
     },
@@ -156,7 +157,7 @@
       "title": "多 Portal 卡增改删、切换与重载",
       "expected": "各卡 Key 独立，逐卡测试、切换、保存、重载和删除成功。",
       "command": [
-        "{electron}",
+        "node",
         "tests/test_portal_cards_ui.cjs"
       ]
     },
@@ -166,7 +167,7 @@
       "title": "校准、复测、验证与保存",
       "expected": "合成 PCM 和模拟识别完成实际页面校准流程，取消与互斥有效；不代表真实麦克风音质。",
       "command": [
-        "{electron}",
+        "node",
         "tests/test_calibration_ui.cjs"
       ]
     },

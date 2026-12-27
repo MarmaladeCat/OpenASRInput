@@ -71,7 +71,14 @@ def main():
                 assert process.poll() is None, "installed settings process exited"
                 time.sleep(0.1)
             url = json.loads(ready.read_text())["url"]
-            origin, token = url.split("/#token=")
+            origin, launch = url.split("/#settings=")
+            password = "test-only-password"
+            with urlopen(Request(
+                origin + "/_settings/login",
+                data=json.dumps({"setup": True, "password": password, "confirmPassword": password}).encode(),
+                headers={"Content-Type": "application/json", "X-Settings-Launch": launch},
+            ), timeout=5) as session:
+                token = json.load(session)["token"]
             with urlopen(
                 Request(origin + "/api/config", headers={"Authorization": "Bearer " + token})
             ) as response:

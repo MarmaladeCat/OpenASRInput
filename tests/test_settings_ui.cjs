@@ -1,5 +1,5 @@
 // Real settings page + real Python config service, with a disposable browser profile.
-const { app, BrowserWindow } = require('electron');
+const browser = require('./browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,10 +8,6 @@ const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
 const temporary = fs.mkdtempSync(path.join(root, 'test-results', 'settings-ui-'));
-app.setPath('userData', path.join(temporary, 'browser'));
-app.disableHardwareAcceleration();
-app.commandLine.appendSwitch('ozone-platform', 'x11');
-app.on('window-all-closed', () => {});
 let window, python, portal;
 const watchdog = setTimeout(() => {
   console.error('Settings UI journey did not reach its final assertion');
@@ -19,7 +15,7 @@ const watchdog = setTimeout(() => {
 }, 90000);
 const calls = [];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const js = (expression) => window.webContents.executeJavaScript(expression);
+const js = (expression) => window.evaluate(expression);
 
 async function wait(expression) {
   for (let index = 0; index < 200; index++) {
@@ -45,8 +41,8 @@ async function screenshot(name) {
     'document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))'
   );
   await sleep(100);
-  const image = await window.webContents.capturePage();
-  fs.writeFileSync(path.join(root, 'test-results', name), image.toPNG());
+  const image = await window.screenshot();
+  fs.writeFileSync(path.join(root, 'test-results', name), image);
 }
 
 async function cardField(scope, name, value) {
@@ -60,7 +56,6 @@ const clickCard = (scope, action) =>
   );
 
 async function run() {
-  await app.whenReady();
   const vocabulary = {
     version: 1,
     revision: 0,
@@ -222,19 +217,19 @@ async function run() {
       reject(new Error('settings service exited: ' + code));
     });
   });
-  window = new BrowserWindow({
-    width: 1040,
-    height: 810,
-    show: true,
-    webPreferences: { nodeIntegration: false, contextIsolation: true }
-  });
+  window = await browser.page(1040, 810);
   const rendererErrors = [];
-  window.webContents.on('console-message', (_event, details) => {
-    if (details.level === 'error') rendererErrors.push(details.message);
+  window.on('pageerror', error => rendererErrors.push(error.message));
+  window.on('console', message => {
+    // Invalid requests are exercised below. Keep application and script errors.
+    if (message.type() === 'error' && !/^Failed to load resource: .*status of 4\d\d/.test(message.text()))
+      rendererErrors.push(message.text());
   });
-  await window.loadURL(settings.settingsUrl);
+  await window.goto(settings.settingsUrl);
+  await require('./browser.cjs').signIn(window);
   await require('./language_ui.cjs').language(window, 'zh-CN');
   await wait('document.getElementById("feedback").textContent === "设置已载入。"');
+  await require('./themes.cjs')(window);
   await require('./language_ui.cjs').verifyLanguages(window);
   await wait('document.getElementById("feedback").textContent === "已重新载入保存的设置。"');
   assert.deepEqual(calls, []);
@@ -601,9 +596,7 @@ async function run() {
     Authorization: 'Bearer ' + sessionStorage.getItem('openasrinput-settings-token')
   }}).then(r => r.json())`);
   const beforeReload = await sessionInfo();
-  const reloaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));
-  window.webContents.reload();
-  await reloaded;
+  await window.reload();
   await wait('document.getElementById("feedback")?.textContent === "设置已载入。"');
   assert.deepEqual(await sessionInfo(), beforeReload);
   await field('settings-timeout', '2'); // Unsaved changes must not extend or block expiry.
@@ -621,7 +614,8 @@ async function run() {
   // A fragment-only navigation would keep the expired document and its mocked clock.
   const reopened = new URL(settings.settingsUrl);
   reopened.searchParams.set('launch', 'reopen-settings-test');
-  await window.loadURL(reopened.href);
+  await window.goto(reopened.href);
+  await require('./browser.cjs').signIn(window);
   await wait('document.getElementById("feedback")?.textContent === "设置已载入。"');
   assert.equal(await js('document.getElementById("settings-timeout").value'), '1');
   assert.notDeepEqual(await sessionInfo(), beforeReload);
@@ -649,7 +643,6 @@ run()
   });
 async function finish(code) {
   clearTimeout(watchdog);
-  if (window && !window.isDestroyed()) window.destroy();
   if (python && python.exitCode === null) {
     python.kill('SIGINT');
     await Promise.race([new Promise((resolve) => python.once('exit', resolve)), sleep(3000)]);
@@ -658,5 +651,5 @@ async function finish(code) {
   if (portal) portal.close();
   // Chromium holds its profile files until this process exits on Windows.
   if (process.platform !== 'win32') fs.rmSync(temporary, { recursive: true, force: true });
-  app.exit(code);
+  return browser.finish(code);
 }

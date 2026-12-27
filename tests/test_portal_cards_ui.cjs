@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const browser = require('./browser.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   http = require('node:http'),
@@ -7,13 +7,9 @@ const { spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 const root = path.resolve(__dirname, '..');
 const temp = fs.mkdtempSync(path.join(root, 'test-results', 'portal-cards-ui-'));
-app.setPath('userData', path.join(temp, 'browser'));
-app.disableHardwareAcceleration();
-if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'x11');
-app.on('window-all-closed', () => {});
 let server, python, win;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const js = (code) => win.webContents.executeJavaScript(code);
+const js = (code) => win.evaluate(code);
 async function wait(code) {
   for (let n = 0; n < 250; n++) {
     if (await js(code)) return;
@@ -35,7 +31,6 @@ async function click(selector) {
   await js(`document.querySelector(${JSON.stringify(selector)}).click()`);
 }
 async function run() {
-  await app.whenReady();
   server = http.createServer((request, response) => {
     response.setHeader('Content-Type', 'application/json');
     if (!['Bearer key-a', 'Bearer key-b'].includes(request.headers.authorization)) {
@@ -99,14 +94,9 @@ async function run() {
     });
     python.on('exit', (code) => reject(new Error('Settings exited ' + code)));
   });
-  win = new BrowserWindow({
-    show: false,
-    width: 1100,
-    height: 900,
-    webPreferences: { nodeIntegration: false, contextIsolation: true }
-  });
-  win.webContents.on('will-prevent-unload', (event) => event.preventDefault());
-  await win.loadURL(ready.settingsUrl);
+  win = await browser.page(1100, 900);
+  await win.goto(ready.settingsUrl);
+  await require('./browser.cjs').signIn(win);
   await require('./language_ui.cjs').language(win, 'zh-CN');
   await wait('!!document.querySelector("#portal-card-new form")');
   await js(
@@ -164,9 +154,7 @@ async function run() {
     /This key has been revoked/
   );
   await require('./language_ui.cjs').language(win, 'zh-CN');
-  const reloaded = new Promise((resolve) => win.webContents.once('did-finish-load', resolve));
-  win.reload();
-  await reloaded;
+  await win.reload();
   await wait('document.querySelectorAll("#portal-card-list form").length===2');
   await click('#tab-portal');
   await click('#portal-card-list form:first-child [data-action=test]');
@@ -185,7 +173,7 @@ async function run() {
   await wait('document.querySelector("#portal-card-list form").classList.contains("selected")');
   fs.writeFileSync(
     path.join(root, 'test-results', 'portal-cards.png'),
-    (await win.webContents.capturePage()).toPNG()
+    await win.screenshot()
   );
   console.log(
     'PASS Portal cards: multiple connections, independent keys, per-card status/latency, active selection, failure isolation, reload and deletion'
@@ -198,7 +186,6 @@ run()
     finish(1);
   });
 async function finish(code) {
-  if (win && !win.isDestroyed()) win.destroy();
   if (python && python.exitCode === null && python.signalCode === null) {
     const exited = once(python, 'exit');
     if (process.platform === 'win32')
@@ -211,5 +198,5 @@ async function finish(code) {
     }
   }
   if (server) server.close();
-  app.exit(code);
+  return browser.finish(code);
 }

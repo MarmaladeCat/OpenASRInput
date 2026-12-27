@@ -6,7 +6,7 @@
 
 ## Portal 连接
 
-配置保存 Portal HTTP(S) origin、客户端 ASR Key 与可选 profileId。管理密码、Notes token 和云厂商 Key 不能替代 ASR Key。HTTP 使用 `Authorization: Bearer <ASR_KEY>`；拒绝重定向，WS 路径必须同源且属于创建所得 sessionId。
+配置保存 Portal HTTP(S) origin、客户端 ASR Key 与可选 profileId。管理密码和云厂商 Key 不能替代 ASR Key。HTTP 使用 `Authorization: Bearer <ASR_KEY>`；拒绝重定向，WS 路径必须同源且属于创建所得 sessionId。
 
 调用顺序：GET `/v1/capabilities` 和 `/v1/profiles` → POST `/v1/sessions` → 使用一次性 ticket 连接返回 streamPath → 等 `session.ready` → 上传 PCM 并消费事件 → `audio.end` → 等最终事件。创建体含 `purpose:"dictation"`、可选 clientRequestId/profileId 和 `audio:{encoding:"pcm_s16le",sampleRate:16000,channels:1}`。
 
@@ -46,7 +46,7 @@ Alt 仅在成功读取非空选区时执行修改；无选区或可选选区读�
 
 ## 设置与个人热词
 
-本地设置页默认回环端口 10088。本机启动凭证通过 `POST /api/settings/session` 换取独立页面 token；`GET` 读取该页面原有截止时间。受保护的 `/api/` 请求检查 token、有效期和来源。`settings.timeoutMinutes` 为 0–525600 的整数，默认 20，0 表示不限时。该页面保存修改后的时长会重置自身截止时间；普通请求及刷新不续期。过期页面 token 不能打开或签发新会话。本机启动凭证在设置服务生命周期内保留有效，供 settings 命令重新打开页面。它是产品内部配置界面，不用于远程管理或第三方数据库访问。配置保存具有并发版本检查，冲突应刷新再编辑。
+本地默认监听回环端口 10088，显式远程模式监听 0.0.0.0:10188。页面将链接片段作为 `X-Settings-Launch` 发给 `/_settings/info`、`POST /_settings/login` 和 `POST /_settings/exit`。登录后获得独立页面令牌；仅凭链接不能读取配置。`GET /api/settings/session` 读取原有截止时间。受保护请求检查令牌、有效期和来源。`settings.timeoutMinutes` 为 0–525600 的整数，默认 20，0 表示不限时。修改时长后本页重新计时，普通操作及刷新不续期。并发保存发生冲突时请刷新再编辑。
 
 个人热词走 Portal `/v1/hotwords`：GET 读取 revision，PATCH 更新 settings，数组整体替换；409 刷新后协调。公共目录 `/v1/hotwords/catalog` 和单表下载只产生候选，逐词加入并保存个人表后才启用。同 Key 共用个人表，不同 Key 隔离。
 

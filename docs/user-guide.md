@@ -2,7 +2,13 @@
 
 **English** | [简体中文](user-guide.zh-CN.md)
 
-Version **1.3.1**. This guide covers first installation, daily dictation, selection editing, multiple services, and recovery. See [API](API.md) for integration and [development](development.md) for source builds. Licensed under [GPL v3](../LICENSE). English descriptions below retain key Chinese button labels where useful for locating controls in the current UI.
+Version **1.14.0**. This guide covers first installation, daily dictation, selection editing, multiple services, and recovery. See [API](API.md) for integration and [development](development.md) for source builds. Licensed under [GPL v3](../LICENSE). English descriptions below retain key Chinese button labels where useful for locating controls in the current UI.
+
+## Opening and closing settings
+
+Right-click the Input tray icon. **设置页面-本地** (`openasrinput settings --local`) opens a desktop window on loopback port 10088. **设置页面-远程** (`openasrinput settings --remote`) listens on all IPv4 interfaces on port 10188. On Linux, the applications menu also provides both entries if your desktop hides tray icons. For a terminal link add `--no-open`; `--port` changes the settings port.
+
+On first use set a 12–1024 character password for this Input configuration. After a successful local password sign-in, click Sign in with the field empty for up to 30 days. Remote use requires the complete launch link and a password. Choose an address reachable from the other computer and keep the fragment after `#`. Use a trusted network or private tunnel: HTTP is unencrypted. **Exit settings** closes this listener and invalidates its sessions without stopping dictation. Closing the desktop window also stops its listener; for a browser tab use the button.
 
 ## 1. Logical architecture
 
@@ -16,7 +22,7 @@ Active app ← native platform input bridge ← preedit, revisions, stable final
 
 Input records, previews, and commits at the cursor. Portal authenticates, selects an upstream, and returns unified results. LocalASR is optional local inference; cloud recognition does not require it.
 
-The settings page, recording daemon, and native bridge have separate roles: **opening the page does not prove recording or native text delivery works**. Linux uses the desktop's IBus, Fcitx5, or Fcitx4; Windows uses the bundled native bridge. Input has no notes database and does not store text in Notes/Drafts.
+The settings page, recording daemon, and native bridge have separate roles: **opening the page does not prove recording or native text delivery works**. Linux uses the desktop's IBus, Fcitx5, or Fcitx4; Windows uses the bundled native bridge.
 
 ### 1.2 Preview, final text, and cancellation
 
@@ -49,14 +55,14 @@ Windows uses x64 MSI; Debian/Ubuntu Linux uses amd64 or ARM64 deb. `amd64` means
 Download the matching file and its exact `filename.sha256` companion. Each checksum file contains one installer record. Linux can run `sha256sum -c filename.sha256` in the download directory. On Windows:
 
 ```powershell
-Get-FileHash .\OpenASRInput_1.3.1_windows_amd64.msi -Algorithm SHA256
+Get-FileHash .\OpenASRInput_1.14.0_windows_amd64.msi -Algorithm SHA256
 ```
 
 Compare the result with the matching `.sha256` file. Read the bilingual guides and illustrations in this repository.
 
 ### 2.2 Windows installation and first run
 
-1. Run `OpenASRInput_1.3.1_windows_amd64.msi` and complete the wizard.
+1. Run `OpenASRInput_1.14.0_windows_amd64.msi` and complete the wizard.
 2. Open OpenASRInput settings from Start. Standalone Input MSI does not include Portal; use your administrator's address for an existing remote Portal.
 3. In Windows Settings → Privacy & security → Microphone, permit desktop apps and confirm the device is not muted in Sound settings.
 4. Check the Portal card, microphone, and native bridge as described below.
@@ -71,7 +77,7 @@ Real settings service extracted from the 1.0.0 MSI on Windows 11 amd64, using te
 In the download directory (substitute the ARM64 file when appropriate):
 
 ```bash
-sudo apt install ./OpenASRInput_1.3.1_linux_amd64.deb
+sudo apt install ./OpenASRInput_1.14.0_linux_amd64.deb
 openasrinput settings
 ```
 
@@ -104,7 +110,9 @@ Real Linux amd64 source settings page, captured without the input daemon. It sho
 
 ### 3.1 Saving settings
 
-`openasrinput settings` opens the local settings page in your default browser. Under **Appearance → Settings page theme**, **Page lifetime (minutes)** defaults to **20**; **0** disables expiry. Each new page session has its own deadline. Reloading or using the page does not renew it. Saving a changed lifetime restarts the current page's timer and sets the default for future pages; other open pages keep their deadlines.
+`openasrinput settings` opens an independent window using WebView2 on Windows or WebKitGTK 4.1 on Linux (`python3-gi` and `gir1.2-webkit2-4.1` on Debian). Windows source users install `.[portal,desktop]`. Missing components fall back to the browser. Set `OPENASR_UI=browser` before starting Input to prefer it. Closing the window releases the renderer; dictation continues. Hidden windows pause status polling.
+
+Under **Appearance → Settings page theme**, **Page lifetime (minutes)** defaults to **20**; **0** disables expiry. Each new page session has its own deadline. Reloading or using the page does not renew it. Saving a changed lifetime restarts the current page's timer and sets the default for future pages; other open pages keep their deadlines.
 
 At expiry the page credential becomes invalid, polling stops, and the page attempts to close. Browsers may prevent a system-opened tab from closing itself; in that case an inactive “Settings page expired” screen remains. Unsaved edits are discarded. Run `openasrinput settings` again to open a fresh session. Expiry does not stop dictation or Portal; a calibration owned by the expired page is cancelled. “No expiry” lasts until the settings service stops.
 
@@ -248,3 +256,9 @@ Check active card/key, master switch, and per-word enablement. The upstream may 
 Inspect text already delivered, retain uncommitted panel text, and check the stop reason in Connection and About. Do not repeatedly send/rerecord to guess success. Start a new round after network/target recovery; undo duplicates in the target app if needed.
 
 Reports should include OS, X11/Wayland/framework, target app, reproduction steps, and sanitized errors. Do not publish real keys, personal recordings, or whole configuration files. See [testing](testing.md) for platform acceptance scope.
+
+## Themes
+
+The gallery offers LocalASR Blue, GitHub, Nord, Rosé Pine, Evergreen, Rice Paper, Tidal Ink, Bamboo and Wisteria. A single `.json.openasr_theme` file carries both palettes for all three settings pages and the standalone downloader. The native recording panel has separate settings including Material.
+
+Open Themes from Settings → Appearance. Preview a palette and close to cancel, or Install to apply. Install from file accepts website downloads and custom OpenASR v1 JSON files (16 KiB each, up to 32 themes). Rename conflicting palettes first. Use switches themes, Remove uninstalls, and Restore built-in colors keeps installed palettes. Light/dark mode is independent. Each browser or system WebView stores themes per origin; reinstall after changing ports or clearing site data.

@@ -1,17 +1,13 @@
-const { app, BrowserWindow } = require('electron');
+const browser = require('./browser.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..'),
   tmp = fs.mkdtempSync(path.join(root, 'test-results', 'key-ui-'));
-app.setPath('userData', tmp);
-app.disableHardwareAcceleration();
-app.on('window-all-closed', () => {});
-if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'x11');
 let win, child;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const js = (code) => win.webContents.executeJavaScript(code);
+const js = (code) => win.evaluate(code);
 async function wait(code) {
   for (let i = 0; i < 200; i++) {
     if (await js(code)) return;
@@ -20,7 +16,6 @@ async function wait(code) {
   throw Error('UI timeout: ' + code);
 }
 async function run() {
-  await app.whenReady();
   const portal = process.env.OPENASRINPUT_TEST_PORTAL_CHECKOUT;
   child = spawn(
     process.env.OPENASRPORTAL_TEST_PYTHON || process.env.OPENASRINPUT_TEST_PYTHON,
@@ -39,16 +34,14 @@ async function run() {
     });
     child.on('exit', () => reject(Error('fixture exited')));
   });
-  win = new BrowserWindow({
-    width: 1080,
-    height: 820,
-    webPreferences: { nodeIntegration: false, contextIsolation: true }
-  });
+  win = await browser.page(1080, 820);
   const rendererErrors = [];
-  win.webContents.on('console-message', (_event, details) => {
-    if (details.level === 'error') rendererErrors.push(details.message);
+  win.on('pageerror', error => rendererErrors.push(error.message));
+  win.on('console', message => {
+    if (message.type() === 'error' && !/^Failed to load resource: .*status of 4\d\d/.test(message.text()))
+      rendererErrors.push(message.text());
   });
-  await win.loadURL(ready.url + '/admin');
+  await win.goto(ready.url + '/admin');
   await js(
     'document.getElementById("admin-key").value="test-admin-password";document.getElementById("connect").click()'
   );
@@ -107,7 +100,7 @@ async function run() {
   await sleep(100);
   fs.writeFileSync(
     path.join(root, 'test-results', 'portal-asr-keys.png'),
-    (await win.webContents.capturePage()).toPNG()
+    await win.screenshot()
   );
   await js(
     '[...document.querySelectorAll("#keys article")].find(card=>card.querySelector("h3").textContent==="测试输入法").querySelector(".danger").click()'
@@ -155,7 +148,7 @@ async function run() {
     });
   })()`);
   assert.equal(finished.reason, 'quota_exhausted');
-  await js('document.getElementById("refresh").click()');
+  await Promise.all([win.waitForEvent('load'), win.click('#refresh')]);
   await wait('document.querySelector(\'#profiles article[data-id="next"] .default\') !== null');
   assert.match(
     await js('document.querySelector(\'#profiles article[data-id="local"] h3\').textContent'),
@@ -168,7 +161,7 @@ async function run() {
   assert.match(await js('document.getElementById("usage-timeline").textContent'), /未上报/);
   fs.writeFileSync(
     path.join(root, 'test-results', 'portal-usage.png'),
-    (await win.webContents.capturePage()).toPNG()
+    await win.screenshot()
   );
   await js('document.getElementById("tab-upstream").click()');
   await js(
@@ -185,14 +178,14 @@ async function run() {
   await sleep(100);
   fs.writeFileSync(
     path.join(root, 'test-results', 'portal-upstream.png'),
-    (await win.webContents.capturePage()).toPNG()
+    await win.screenshot()
   );
   await js('document.getElementById("tab-overview").click()');
   await sleep(100);
   assert.equal(await js('document.getElementById("profile-count").textContent'), '2');
   fs.writeFileSync(
     path.join(root, 'test-results', 'portal-overview.png'),
-    (await win.webContents.capturePage()).toPNG()
+    await win.screenshot()
   );
   console.log(
     'PASS Portal admin UI: keys, permissions, time statistics, remaining quotas, quota finalization, automatic fallback, upstream ordering'
@@ -206,11 +199,10 @@ run()
     finish(1);
   });
 async function finish(code) {
-  if (win) win.destroy();
   if (child) {
     child.kill('SIGINT');
     await sleep(200);
   }
   if (process.platform !== 'win32') fs.rmSync(tmp, { recursive: true, force: true });
-  app.exit(code);
+  return browser.finish(code);
 }

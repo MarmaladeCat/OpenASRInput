@@ -7,7 +7,7 @@ Tests must run from this repository alone, without parent/other-product sources 
 
 ## Run inside this repository
 
-Use Python 3.10+. Page/panel tests use Node/Electron tooling (Node.js 22.13+). Linux UI runs under Xvfb, Windows on an isolated interactive desktop. Native tests require the relevant OS/input framework.
+Use Python 3.10+. Page/panel tests use Node/Playwright tooling (Node.js 22.13+). Linux UI runs under Xvfb, Windows on an isolated interactive desktop. Native tests require the relevant OS/input framework.
 
 ```bash
 python scripts/test.py list --suite core
@@ -31,13 +31,13 @@ The layout helper checks all seven categories in English/Chinese, light/dark, at
 
 `windows-native` includes actual TextBox/RichTextBox/WebView2 journeys, injected Shift+Space start requests with a text caret, the same controls in a `POWERPNT`-named disposable fixture (`native-office-controls`), and headless target/native-range rules (`native-target-rules`). The named fixture catches process-wide misrouting; it is not Microsoft Office. Headless rules cover optional-provider failures, missing geometry, native Office selection fallback, explicit read-only rejection, focus changes, Unicode range replacement, and ambiguous setters.
 
-The empty-editor matrix resets each control to empty, populated, then empty again. It covers WinForms, WPF, HTML input/textarea, CSS placeholders, nested editable paragraphs, real CodeMirror (widget and composer-style CSS placeholders), and ProseMirror. Check direct Unicode finals separately from preview/revision/final, cancellation, long finals, selected-position replacement, read-only transitions and cross-editor focus changes. Empty renderer-backed editors use panel-only previews without modifying the DOM selection; stable finals must still reach the original caret once. A WebView2 library fixture is not acceptance of an installed OpenChamber, Electron, Office or WPS version.
+The empty-editor matrix resets each control to empty, populated, then empty again. It covers WinForms, WPF, HTML input/textarea, CSS placeholders, nested editable paragraphs, real CodeMirror (widget and composer-style CSS placeholders), and ProseMirror. Check direct Unicode finals separately from preview/revision/final, cancellation, long finals, selected-position replacement, read-only transitions and cross-editor focus changes. Empty renderer-backed editors use panel-only previews without modifying the DOM selection; stable finals must still reach the original caret once. A WebView2 library fixture is not acceptance of an installed OpenChamber, Office or WPS version.
 
 Native test setup also needs Node.js/npm. `tests/windows_editor/web/package-lock.json` pins test-only editor libraries; `prepare_windows.ps1` installs them locally and bundles them into `.cache/functional/windows/editor-web/`. The fixture loads that local bundle without runtime network access. These dependencies are not included in the product runtime.
 
 Also verify a caret between whitespace characters without losing surrounding spaces, panel preview at an existing-text caret, and resumed inline preview after the first confirmed final in the same recording. A text/value baseline containing a CSS placeholder is not proof of real editable text; the preview guard must work without editor-name or placeholder-string matching.
 
-The composer fixture follows [OpenChamber 2.7.1's editor](https://github.com/openchamber/openchamber/blob/v2.7.1/packages/ui/src/components/chat/composer/editor/ComposerEditor.tsx): CodeMirror view 6.43.15, `drawSelection()`, `aria-placeholder`, and an absolutely positioned `.cm-line::before` placeholder. Its Windows desktop shell is Electron; this WebView2 regression checks the matching editor structure, not the complete installed desktop application.
+The composer fixture follows [OpenChamber 2.7.1's editor](https://github.com/openchamber/openchamber/blob/v2.7.1/packages/ui/src/components/chat/composer/editor/ComposerEditor.tsx): CodeMirror view 6.43.15, `drawSelection()`, `aria-placeholder`, and an absolutely positioned `.cm-line::before` placeholder. This WebView2 regression checks the matching editor structure, not the complete installed desktop application.
 
 For package-native acceptance, run `tests/functional/check_windows_editor.py --bridge '<candidate>/native/OpenASRInputBridge.exe'` with the product test Python and `PYTHONPATH=src;tests`; repeat with `--office-host`. The environment report records the actual bridge assembly hash.
 
@@ -88,7 +88,7 @@ Repeat with a shorter negotiated profile limit: creation/ready snapshots must ma
 Package check example, after building the matching target:
 
 ```bash
-python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.3.1_amd64.deb
+python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.14.0_amd64.deb
 ```
 
 ## Result rules
