@@ -1,4 +1,5 @@
 import { confirm } from './i18n.mjs';
+import { origin, recordId } from './form-utils.mjs';
 const $ = (id) => document.getElementById(id);
 const fields = ['id', 'name', 'provider', 'url', 'model', 'apiKey'];
 const wire = (card) => Object.fromEntries(fields.map((key) => [key, card[key] || '']));
@@ -46,7 +47,7 @@ export class ModelCards {
       newView ||
       this.create(
         {
-          id: crypto.randomUUID(),
+          id: recordId(),
           name: '',
           provider: 'deepseek',
           url: 'https://api.deepseek.com',
@@ -83,6 +84,7 @@ export class ModelCards {
     field('official-url').value =
       card.provider === 'deepseek' ? card.url : 'https://api.deepseek.com';
     field('apiKey').required = !card.hasApiKey;
+    view.origin = origin(card.url);
     field('apiKey').placeholder = card.hasApiKey
       ? '已保存；留空保留本卡 Key，填写新值替换'
       : '手动填写此模型卡的 Key';
@@ -111,6 +113,17 @@ export class ModelCards {
       view.generation++;
       const name = event.target.name;
       if (['provider', 'url', 'official-url', 'apiKey'].includes(name)) {
+        const next = origin(this.value(view).url);
+        if (view.origin !== next) {
+          field('apiKey').value = '';
+          view.origin = next;
+        }
+        const retain = card.hasApiKey && next && next === origin(card.url);
+        field('apiKey').required = !retain;
+        field('apiKey').placeholder = retain ? '已保存；留空保留本卡 Key，填写新值替换'
+          : '手动填写此模型卡的 Key';
+        if (card.hasApiKey) form.querySelector('[data-role="key-note"]').textContent = retain
+          ? 'Key 已保存，不回显；其他模型卡不会继承此 Key。' : '服务地址已更改，请重新填写 Key';
         view.catalog = [];
         this.choices(view, field('model').value);
       }
@@ -203,7 +216,7 @@ export class ModelCards {
     const missing = [];
     if (!card.name) missing.push('模型卡名称');
     if (!card.url) missing.push('API 地址');
-    if (!card.apiKey && !view.original.hasApiKey) missing.push('API Key');
+    if (!card.apiKey && view.field('apiKey').required) missing.push('API Key');
     if (!models && !card.model) missing.push('模型名称');
     if (missing.length) {
       this.message(view, '请先填写：' + missing.join('、'));

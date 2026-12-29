@@ -17,7 +17,7 @@ class X11Panel {
     bool keyHeld(unsigned int code) const;
     void process();
     void hide();
-    void show(int x, int y, std::string text, std::string wave, std::string state);
+    void show(int x, int y, std::string text, std::string wave, std::string state, bool slim = false);
     void configure(const PanelStyle &style);
 
   private:

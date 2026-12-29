@@ -6,6 +6,9 @@ namespace OpenASRInput;
 
 internal static class Program
 {
+    internal static readonly bool Chinese =
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
+
     private static readonly object OutputLock = new();
     internal static void Send(string line)
     {

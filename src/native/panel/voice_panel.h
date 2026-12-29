@@ -16,7 +16,7 @@ class VoicePanel {
     ~VoicePanel();
     bool available(const PanelContext &context);
     void show(const PanelContext &context, const std::string &text, const std::string &wave,
-              const std::string &state);
+              const std::string &state, bool slim = false);
     void hide();
     void setStyle(const PanelStyle &style);
     std::string backendName() const;

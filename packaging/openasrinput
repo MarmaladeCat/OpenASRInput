@@ -39,7 +39,10 @@ elif action in ("start", "stop", "rollback", "status", "portal") and len(sys.arg
     dispatch(action)
 else:
     if len(sys.argv) == 1:
-        sys.argv.append("settings")
+        from openasrinput.infrastructure.desktop import activate_for_settings
+
+        activate_for_settings()
+        sys.argv.extend(("settings", "--local"))
     elif action == "run-daemon":
         sys.argv[1] = "daemon"
     elif action == "settings-server":

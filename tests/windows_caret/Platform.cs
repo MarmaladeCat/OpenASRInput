@@ -198,10 +198,19 @@ namespace System.Windows.Automation
             }
         }
     }
+    internal sealed class CacheRequest : IDisposable
+    {
+        internal void Add(object property) { }
+        internal IDisposable Activate() => this;
+        public void Dispose() { }
+    }
     internal sealed class AutomationElement
     {
+        internal static object ProcessIdProperty = new(), IsEnabledProperty = new(),
+            IsPasswordProperty = new(), HasKeyboardFocusProperty = new();
         internal static AutomationElement FocusedElement => new();
         internal ElementProperties Current => new();
+        internal ElementProperties Cached => new();
         private readonly int identity = Scene.MoveFocus && Scene.GeometryReads > 0 ? 8 : 7;
         internal int[] GetRuntimeId()
         {

@@ -17,6 +17,63 @@ except ImportError:
 
 @unittest.skipIf(aiohttp is None, "requires settings dependency")
 class WindowsApplicationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_activation_during_webview_startup_is_delivered_after_ready(self):
+        from aiohttp import web
+
+        from openasrinput.settings_host import SettingsHost
+
+        host = SettingsHost("OpenASRInput", False)
+        loop = asyncio.get_running_loop()
+
+        def open_window(_url, _title, _closed, ready):
+            # The native window is already on screen, but its PID has not been
+            # handed back by the startup handshake yet.
+            loop.call_soon_threadsafe(host.present)
+            marker = asyncio.run_coroutine_threadsafe(asyncio.sleep(0), loop)
+            marker.result(timeout=2)
+            ready(MagicMock(pid=1234))
+            return True
+
+        with (
+            patch("openasrinput.settings_host.open_window", open_window),
+            patch("openasrinput.settings_host.os") as platform,
+            patch("openasrinput.settings_host.present_window",
+                  side_effect=lambda pid: host.stopped.set()) as present,
+        ):
+            platform.name = "nt"
+            await asyncio.wait_for(host.run(web.Application(), 0, "/", announce=False), 3)
+            present.assert_called_once_with(1234)
+
+    async def test_second_launch_presents_the_resident_settings_window(self):
+        bridge, runtime = MagicMock(), MagicMock()
+        runtime.tick = AsyncMock()
+        launched = asyncio.Queue()
+
+        async def serve(_store, *, host, **kwargs):
+            host.origins.add("http://127.0.0.1:10088")
+            host.present = MagicMock()
+            launched.put_nowait(host)
+            await host.stopped.wait()
+
+        async def run():
+            tick = daemon.call_args.kwargs["on_tick"]
+            await tick(daemon)
+            host = await asyncio.wait_for(launched.get(), 2)
+            self.assertFalse(host.remote)
+            await tick(daemon)
+            host.present.assert_called_once()
+            self.assertTrue(launched.empty())
+
+        with (
+            tempfile.TemporaryDirectory(dir=ROOT / "test-results") as directory,
+            patch("openasrinput.adapters.windows.WindowsBridge", return_value=bridge),
+            patch("openasrinput.application.runtime.ConfigRuntime", return_value=runtime),
+            patch("openasrinput.application.daemon.Daemon") as daemon,
+            patch("openasrinput.presentation.settings_server.serve", serve),
+        ):
+            daemon.return_value.run = run
+            await application(MagicMock(), Path(directory) / "ready.json", False, open_requested=lambda: True)
+
     async def test_tray_starts_settings_on_demand_and_exit_keeps_dictation_alive(self):
         bridge, runtime, daemon = MagicMock(), MagicMock(), MagicMock()
         started = asyncio.Queue()

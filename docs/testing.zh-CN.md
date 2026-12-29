@@ -2,6 +2,8 @@
 
 [English](testing.md) | **简体中文**
 
+Linux amd64 安装 bubblewrap、PipeWire、WirePlumber、D-Bus 和 PulseAudio 工具后运行 `sh tests/check_pipewire_sharing.sh`。隔离的虚拟设备同时录音和播放，检查 Input 使用默认和指定麦克风前后的音频连续性。Windows 隔离音频桌面运行 `python tests/test_windows_package.py --shared-audio --package MSI路径`，显式启动 WinMM 录音和静音播放，验证 WASAPI 采集期间两端时钟持续前进，样本不落盘。无音频端点的虚拟机属于阻塞；物理麦克风、蓝牙配置切换及独占设备错误需另测。
+
 本文件是本产品开发与发布的验收约束；测试清单见 [可执行场景](../tests/functional/manifest.json)。
 必须能在只克隆本仓库的环境运行，不依赖父仓库或其他产品的源码/解释器。
 
@@ -25,13 +27,13 @@ python scripts/test.py run --suite ui
 
 `settings-workflow` UI 用例检查返回外观页不丢草稿、状态轮询和设置 API 耗时。轮询失败时应显示状态未知。轮询恢复后，若心跳已过期（距今至少 5 秒），仍应显示输入服务未启动；收到新的运行心跳后才恢复绿灯。
 
-布局辅助测试覆盖全部七类页面的中英文、亮暗模式、桌面宽度、360 像素窄屏和 150% 浏览器缩放，包含 1280×720 短窗口；检查选中标签的四边均位于滚动视口内，以及返回外观、重新载入和保存按钮的聚焦及中心点命中。每次在 `test-results/settings-layout-*/` 新目录保存布局测量和带 SHA256 索引的外观、Portal、输入与快捷键截图。浏览器缩放不代表原生混合 DPI 验收。
+布局辅助测试覆盖全部可见分类页面的中英文、亮暗模式、桌面宽度、360 像素窄屏和 150% 浏览器缩放，包含 1280×720 短窗口；检查选中标签的四边均位于滚动视口内，以及返回外观、重新载入和保存按钮的聚焦及中心点命中。每次在 `test-results/settings-layout-*/` 新目录保存布局测量和带 SHA256 索引的外观、Portal、输入与快捷键截图。浏览器缩放不代表原生混合 DPI 验收。
 
 ### Windows 编辑器兼容性
 
 `windows-native` 包含实际 TextBox/RichTextBox/WebView2 操作、已有文字光标时注入 Shift+Space 发起录音请求、在名为 `POWERPNT` 的可丢弃夹具中运行同样控件（`native-office-controls`），以及无桌面的目标/原生选区规则（`native-target-rules`）。同名夹具用于发现按整个进程误选输入路径的问题，不是 Microsoft Office。规则测试覆盖可选接口异常、位置缺失、Office 原生文字选区回退、明确只读拒绝、焦点切换、Unicode 范围替换与写入异常。
 
-空编辑器矩阵将各控件依次重置为空、有文字、再次清空，覆盖 WinForms、WPF、HTML input/textarea、CSS 占位提示、嵌套可编辑段落、真实 CodeMirror（占位组件及聊天框式 CSS 占位提示）和 ProseMirror。直接 Unicode 定稿与预览/修订/定稿分开核验，并检查取消、长定稿、指定选区替换、只读切换及跨编辑器失焦。空的渲染器编辑框仅在面板预览，不修改 DOM 选区；稳定定稿仍须在原光标处上屏且只提交一次。WebView2 库夹具不代表已安装的 OpenChamber、Office 或 WPS 具体版本验收。
+空编辑器矩阵将各控件依次重置为空、有文字、再次清空，覆盖 WinForms、WPF、HTML input/textarea、CSS 占位提示、嵌套可编辑段落、真实 CodeMirror（占位组件及聊天框式 CSS 占位提示）和 ProseMirror。直接 Unicode 定稿与预览/修订/定稿分开核验，并检查取消、长定稿、指定选区替换、只读切换及跨编辑器失焦。验证 `inline` 和 `both` 的初稿在无选区的光标处直接显示，前者面板无文字预览行，后者两处文字同步；旧协议在无法确认临时范围时保留仅面板预览。WebView2 库夹具不代表已安装的 OpenChamber、Office 或 WPS 具体版本验收。
 
 原生测试 setup 还需要 Node.js/npm。`tests/windows_editor/web/package-lock.json` 固定仅测试使用的编辑器库，`prepare_windows.ps1` 在产品内安装并打包到 `.cache/functional/windows/editor-web/`。夹具加载本地包，运行时不访问网络；这些依赖不进入产品运行时。
 
@@ -88,7 +90,7 @@ python tests/functional/check_windows_powerpoint.py --bridge '<候选目录>/nat
 包级检查入口示例（须先构建匹配平台的候选包）：
 
 ```bash
-python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.14.0_amd64.deb
+python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.4.0_amd64.deb
 ```
 
 ## 结果规则

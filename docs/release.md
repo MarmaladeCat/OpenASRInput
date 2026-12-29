@@ -1,12 +1,20 @@
-# OpenASRInput 1.14.0 release notes
+# OpenASRInput 1.4.0 release notes
 
 **English** | [简体中文](release.zh-CN.md)
 
-Product and package versions are 1.14.0; public recognition protocol remains v1. Documentation is English-first with linked Chinese counterparts.
+Product and package versions are 1.4.0; public recognition protocol remains v1. Documentation is English-first with linked Chinese counterparts.
 
-Local and remote settings now start on demand. Sign in with a password and use Exit settings to close the temporary listener. The theme gallery accepts OpenASR Theme v1 files with both light and dark palettes.
+Local and remote settings now start on demand. Sign in with a password and use Exit settings to close the temporary listener. Manage themes accepts OpenASR Theme v1 files with both light and dark palettes.
+
+Recording status, shortcut hints, the tray menu and the remote settings dialog follow the desktop language (Chinese or English). The settings page keeps its own language selector.
+
+`openasrinput` starts Input and opens local settings. The interactive Windows combined installer also opens Portal local settings. Remembering sign-in for 30 days is optional. Windows uses WASAPI shared recording; Linux identifies dictation as a separate recording stream.
+
+Dictation drafts appear in the panel by default. In **Input panel**, choose the input field, the panel, or both. Rapid updates render the latest draft; each final is still submitted in order. Windows ignores late replies to timed-out bridge requests. Password fields indicate when Caps Lock is on.
 
 ## Capabilities
+
+Portal connections are edited on individual cards. Changing service origin requires a new key. The page and panel share saved themes and support independent light/dark modes. Field-only drafts use a two-row recording panel. The Linux and Windows tray restores local settings, including minimized windows. Preview the panel for three seconds. Exit settings shows a confirmation for two seconds and closes the desktop window.
 
 - Unified Portal recognition with preedit, stable finals, normal finalization, and cancellation.
 - Native Linux IBus/Fcitx5/Fcitx4 bridges and an independent Windows bridge.
@@ -15,11 +23,9 @@ Local and remote settings now start on demand. Sign in with a password and use E
 
 ## Downloads and reading
 
-For `_Wanxiang.zip` (Windows) or `_Wanxiang.deb` (Linux), follow the [Wanxiang full-package guide](https://github.com/MarmaladeCat/OpenASRInput/blob/main/docs/installation.md#optional-wanxiang-package). Verify the matching `.sha256`; on Windows extract the entire ZIP and run `Install.cmd`.
-
 Input requires [OpenASRPortal](https://github.com/MarmaladeCat/OpenASRPortal), locally or remotely. [Download Portal](https://github.com/MarmaladeCat/OpenASRPortal/releases) and follow its [configuration guide](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/user-guide.md). The Input release page is the intended home of combined Input + Portal installers.
 
-Standalone packages use `OpenASRInput_1.14.0_linux_amd64.deb`, `OpenASRInput_1.14.0_linux_arm64.deb`, or `OpenASRInput_1.14.0_windows_amd64.msi`. Combined packages append the included Portal version: `OpenASRInput_1.14.0_windows_amd64_OpenASRPortal_1.14.0.msi`, or `OpenASRInput_1.14.0_linux_<architecture>_OpenASRPortal_1.14.0.deb`. The Linux combined DEB owns both applications as `openasrinput-portal`; APT handles installation, replacement and removal. Packages include private Python; Linux still needs the desktop's input framework.
+Standalone packages use `OpenASRInput_1.4.0_linux_amd64.deb`, `OpenASRInput_1.4.0_linux_arm64.deb`, or `OpenASRInput_1.4.0_windows_amd64.msi`. Combined packages append the included Portal version: `OpenASRInput_1.4.0_windows_amd64_OpenASRPortal_1.4.0.msi`, or `OpenASRInput_1.4.0_linux_<architecture>_OpenASRPortal_1.4.0.deb`. The Linux combined DEB owns both applications as `openasrinput-portal`; APT handles installation, replacement and removal. Packages include private Python; Linux still needs the desktop's input framework.
 
 GitHub Release attachments contain only packages and an exact `filename.sha256` companion for each, with one checksum record. Read the [user guide](user-guide.md) and [installation guide](installation.md) online. Local source builds retain documentation archives, manifest.json, and SHA256SUMS for the complete collected directory. Build manifests are not platform certification.
 
@@ -35,11 +41,11 @@ Ready waiting now covers Portal's queue/initialization budget, with bounded 60-s
 
 The round limit is the smaller of 295 seconds and the negotiated profile limit, including capture before Portal is ready and stop-time tails. Creation/ready snapshots are checked; oversized prebuffer is rejected before upload. Finalization updates an already-pending receive deadline. Settings show the actual preview timing and active recording limit; ordered public finals remain one-time native commits.
 
-Local settings pages have independent, server-enforced lifetimes: 20 minutes by default, configurable in Appearance, with 0 for no expiry. Reloads do not renew a session. At expiry the page closes where the browser permits, otherwise displays an inactive expiry screen. Reopening settings creates a new session without stopping dictation.
+Set the page lifetime under **Connection and about → Settings session**. Each local settings page expires after 20 minutes by default; set the value to 0 for no expiry. Reloading does not renew the session. At expiry the page closes if the browser permits, otherwise it displays an inactive expiry screen. Reopening settings creates a new session without stopping dictation.
 
 Settings use an English/Chinese language dropdown and retain in-progress form values when switching. Portal's combined management UI adds inline upstream editing, panel-local connection results, and proxy availability/latency testing.
 
-Combined installers include Input 1.14.0 and independently versioned Portal 1.14.0 with genuine Bailian/Soniox streaming, Boson AI Higgs STT and per-upstream HTTP/HTTPS proxy selection. Boson uploads the complete round and returns text after recording stops, without local silence segmentation or word-by-word previews. The Input protocol remains v1.
+Combined installers include Input 1.4.0 and independently versioned Portal 1.4.0 with genuine Bailian/Soniox streaming, Boson AI Higgs STT and per-upstream HTTP/HTTPS proxy selection. Boson uploads the complete round and returns text after recording stops, without local silence segmentation or word-by-word previews. The Input protocol remains v1.
 
 Windows x64 and Linux amd64/ARM64 combined installers, fixed per-user configuration beneath the OpenASR root, legacy migration, setup-on-demand after installation, and upper-right Chinese/English page switching are described in [installation.md](installation.md).
 
@@ -49,7 +55,7 @@ PowerPoint document windows using either `mdiClass` or `paneClassDC` route throu
 
 Windows custom-editor insertion checks optional value, text, and caret capabilities independently, including provider failures after a write. Focus is rechecked after provider queries. If no reliable confirmation baseline is available, the character backend reports failure before sending text; ambiguous writes are not repeated.
 
-Renderer-backed editors, including placeholder and nested-paragraph controls, keep provisional recognition in the panel when starting at a bare caret, whether the field is empty or populated. Stable text still goes directly to that caret. After a confirmed final, subsequent previews can resume inline while its text/caret checkpoint matches; explicit text selections can also use inline preview. This avoids modifying unreliable empty UIA ranges or mistaking placeholder text for editable contents. Focus protection and final deduplication remain active.
+In **Input field only** and **Panel and input field**, the first draft appears at the verified caret even in an empty editor. Corrections replace only the provisional text, and the final is inserted once. If the editor cannot safely support revisions, Input waits for the final; the compact panel indicates this in field-only mode. Legacy bridge requests still defer preview at an unverified caret. If a preview times out, Input stops writing for that recording.
 
 Standalone Windows installation remembers a custom application directory during maintenance and removal. Uninstalling with configuration deletion resolves the registered installation location instead of reverting to the default application path.
 
@@ -57,6 +63,6 @@ Standalone Windows installation remembers a custom application directory during 
 
 Fcitx4 is X11-only. Accept Wayland separately by desktop/framework. Native capabilities differ across applications. Demo never commits to real applications. Before upgrading, exit Input, back up local configuration, and retain the Portal key. Active old sessions cannot resume.
 
-Linux Alt+Z / Windows Alt+X falls back to ordinary dictation when selection reading is unavailable or empty; optional UIA failures no longer block a valid editable target. Settings show both platform shortcuts. Ordinary dictation removes padding spaces after Chinese `。！？` without changing English word spacing or newlines. See [optional Wanxiang packages and data cleanup](installation.md).
+Linux Alt+Z / Windows Alt+X falls back to ordinary dictation when selection reading is unavailable or empty; optional UIA failures no longer block a valid editable target. Settings show both platform shortcuts. Ordinary dictation removes padding spaces after Chinese `。！？` without changing English word spacing or newlines. See [installation and data cleanup](installation.md).
 
 List unverified systems, native targets, installation/upgrades, and real recording in delivery acceptance. Future release notes describe user-visible changes and compatibility by version, not daily development logs.

@@ -6,6 +6,8 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from .endpoint import same_origin
+
 DEFAULT_URL = "http://127.0.0.1:10087"
 FIELDS = {"id", "name", "url", "apiKey", "profileId"}
 
@@ -96,10 +98,12 @@ def merge_cards(values, previous, *, complete=False):
             raise ValueError("清除密钥选项无效")
         if clear:
             card["apiKey"] = ""
-        elif not card.get("apiKey"):
-            card["apiKey"] = originals.get(card.get("id"), {}).get("apiKey", "")
         card = validate_card(card)
-        if complete and card != originals.get(card["id"]):
+        old = originals.get(card["id"])
+        if old and same_origin(old["url"], card["url"]):
+            if not clear and not card["apiKey"]:
+                card["apiKey"] = old["apiKey"]
+        if complete and card != old and not (clear and old):
             validate_card(card, complete=True)
         result.append(card)
     return result

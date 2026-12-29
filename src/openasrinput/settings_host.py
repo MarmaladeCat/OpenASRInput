@@ -1,6 +1,8 @@
 """One explicitly launched settings listener, independent of the ASR service."""
 
 import asyncio
+import errno
+import hashlib
 import ipaddress
 import json
 import os
@@ -12,7 +14,7 @@ import webbrowser
 
 from aiohttp import web
 
-from .desktop_window import open_window
+from .desktop_window import chinese_desktop, open_window, present_window, window_command
 
 
 def addresses():
@@ -44,7 +46,8 @@ def show_message(title, text):
     if os.name == "nt":
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, text + "\n\nCtrl+C 复制 / Copy", title, 0x40)
+        hint = "按 Ctrl+C 复制" if chinese_desktop() else "Press Ctrl+C to copy"
+        ctypes.windll.user32.MessageBoxW(None, text + "\n\n" + hint, title, 0x40)
     elif os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"):
         script = """
 import sys, gi
@@ -68,6 +71,52 @@ class SettingsHost:
         self.key = secrets.token_urlsafe(32)
         self.stopped = asyncio.Event()
         self.origins = set()
+        self.window = None
+        self.exiting = False
+        self.browser = False
+        self.present_pending = False
+
+    def present(self):
+        if self.window is not None:
+            if os.name == "nt":
+                present_window(self.window.pid)
+            else:
+                window_command(self.window, "present")
+        elif self.browser:
+            asyncio.get_running_loop().run_in_executor(None, webbrowser.open, self.urls[0])
+        else:
+            # WebView2 can already be visible before navigation reports ready.
+            self.present_pending = True
+
+    async def claim_desktop(self, config, port):
+        """Reuse a local Linux window without publishing launch credentials."""
+        import struct
+
+        identity = f"{os.getuid()}:{port}:{config.resolve()}"
+        address = b"\0openasrinput-" + hashlib.sha256(os.fsencode(identity)).digest()
+
+        def activate(_reader, writer):
+            try:
+                sock = writer.get_extra_info("socket")
+                _, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+                if uid == os.getuid() and not self.exiting:
+                    self.present()
+                    writer.write(b"presented\n")
+            finally:
+                writer.close()
+
+        try:
+            return await asyncio.start_unix_server(activate, path=address)
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+            reader, writer = await asyncio.open_unix_connection(address)
+            try:
+                if await asyncio.wait_for(reader.readline(), 2) != b"presented\n":
+                    raise OSError("Settings window unavailable")
+            finally:
+                writer.close()
+            return None
 
     def verify(self, request):
         value = request.headers.get("X-Settings-Launch", "")
@@ -81,8 +130,12 @@ class SettingsHost:
             raise web.HTTPForbidden()
         if request.headers.get("Sec-Fetch-Site") == "cross-site" and request.method != "GET":
             raise web.HTTPForbidden()
+        if self.exiting:
+            raise web.HTTPGone()
         if request.path == "/_settings/exit" and request.method == "POST":
             self.verify(request)
+            self.exiting = True
+            window_command(self.window, "close")
             asyncio.get_running_loop().call_later(0.15, self.stopped.set)
             return web.json_response({"ok": True})
         return await handler(request)
@@ -90,9 +143,10 @@ class SettingsHost:
     def show_links(self):
         import threading
 
+        label = "远程设置" if chinese_desktop() else "Remote settings"
         threading.Thread(
             target=show_message, daemon=True,
-            args=(self.title + " · 设置页面-远程", "\n\n".join(self.urls)),
+            args=(f"{self.title} · {label}", "\n\n".join(self.urls)),
         ).start()
 
     async def run(self, app, port, path, *, display=True, ready=None, announce=True):
@@ -123,9 +177,18 @@ class SettingsHost:
                         if not loop.is_closed():
                             loop.call_soon_threadsafe(self.stopped.set)
 
-                    if not await asyncio.to_thread(open_window, urls[0], self.title, closed):
+                    def opened(child):
+                        self.window = child
+                        if self.exiting:
+                            window_command(child, "close")
+
+                    if not await asyncio.to_thread(open_window, urls[0], self.title, closed, opened):
                         if not await asyncio.to_thread(webbrowser.open, urls[0]):
                             raise OSError("Cannot open settings; use --no-open")
+                        self.browser = True
+                    if self.present_pending or (os.name == "nt" and self.window):
+                        self.present_pending = False
+                        self.present()
             await self.stopped.wait()
         finally:
             await runner.cleanup()

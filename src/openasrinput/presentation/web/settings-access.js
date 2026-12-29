@@ -1,3 +1,25 @@
+// Delegation also covers password fields in dynamically added connection cards.
+(() => {
+  const hint = document.createElement('small');
+  hint.setAttribute('role', 'status');
+  hint.translate = false;
+  let locked = false;
+  function update(event) {
+    if (event.getModifierState) locked = event.getModifierState('CapsLock');
+    const field = event.target;
+    if (!locked || !field.matches?.('input[type=password]')) return hint.remove();
+    const action = field.closest('#settings-login')?.querySelector('#sign-in');
+    if (action) action.before(hint);
+    else field.after(hint);
+    hint.textContent = document.documentElement.lang.startsWith('zh')
+      ? '大写锁定已开启' : 'Caps Lock is on';
+  }
+  for (const name of ['keydown', 'keyup', 'click', 'focusin'])
+    document.addEventListener(name, update, true);
+  document.addEventListener('focusout', () => hint.remove());
+  window.addEventListener('blur', () => { locked = false; hint.remove(); });
+})();
+
 // A launch link identifies a temporary listener, not an authenticated session.
 (() => {
   const storage = 'openasr-settings-launch';
@@ -20,16 +42,35 @@
     document.close();
     document.body.textContent = message;
   }
+  let exiting = false;
   async function exit() {
+    if (exiting) return;
+    exiting = true;
     const response = await fetch('/_settings/exit', { method: 'POST', headers }).catch(() => null);
     if (!response?.ok) {
+      exiting = false;
       alert(zh() ? '未能确认服务退出，请重试。' : 'Could not confirm shutdown. Try again.');
       return;
     }
     for (const name of [storage, 'openasrportal-admin-session', 'openasrinput-settings-token'])
       sessionStorage.removeItem(name);
-    finish(zh() ? '已退出设置，可以关闭此页面。' : 'Settings closed. You may close this page.');
-    window.close();
+    const chinese = zh();
+    finish('');
+    const notice = document.createElement('section');
+    notice.setAttribute('role', 'status');
+    notice.id = 'settings-closed';
+    const title = document.createElement('h2');
+    title.textContent = chinese ? '设置已关闭' : 'Settings closed';
+    const hint = document.createElement('p');
+    hint.textContent = chinese ? '窗口将在 2 秒后自动关闭。' : 'This window will close in 2 seconds.';
+    notice.append(title, hint);
+    Object.assign(document.body.style, { margin: '0', minHeight: '100vh', display: 'grid',
+      placeItems: 'center', font: '16px system-ui', textAlign: 'center', colorScheme: 'light dark' });
+    document.body.append(notice);
+    setTimeout(() => {
+      window.close();
+      hint.textContent = chinese ? '可关闭此浏览器标签页。' : 'You can close this browser tab.';
+    }, 2000);
   }
   window.settingsAccess = { headers, info, exit };
   document.addEventListener('DOMContentLoaded', async () => {

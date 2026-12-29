@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../common/ui_language.h"
+
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
 #include <functional>
@@ -58,7 +60,9 @@ template <typename T> void setPanelCallback(T &panel, PanelCallback callback) {
 // This method was added in 5.1.11, not in 5.1.23.
 template <typename T> void unavailable(T &instance, fcitx::InputContext *context) {
     if constexpr (requires { instance.showCustomInputMethodInformation(context, ""); }) {
-        instance.showCustomInputMethodInformation(context, "请聚焦可预编辑的输入框，并先结束候选");
+        instance.showCustomInputMethodInformation(
+            context, chineseUI() ? "请聚焦可预编辑的输入框，并先结束候选"
+                                 : "Focus an editable field and finish the current composition first.");
     }
 }
 } // namespace openasrinput::compat

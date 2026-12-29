@@ -1,4 +1,4 @@
-"""Offline demo; the default entry point never opens a device or network socket."""
+"""Open local settings by default; use the explicit demo command for offline simulation."""
 
 import argparse
 import json
@@ -137,6 +137,8 @@ async def run_daemon(store, socket_path, overrides):
 
 
 def main():
+    if len(sys.argv) == 1:
+        sys.argv.extend(("settings", "--local"))
     if sys.argv[1:2] == ["provision"]:
         from .provision import main as provision
 
@@ -177,7 +179,7 @@ def main():
     check.add_argument("--portal-url")
     check.add_argument("--profile")
     args = parser.parse_args()
-    if args.command in (None, "demo"):
+    if args.command == "demo":
         demo()
         return
     from ..infrastructure.config import ConfigStore

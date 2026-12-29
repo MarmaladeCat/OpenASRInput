@@ -224,8 +224,7 @@ class VoiceAddon final : public fcitx::AddonInstance {
                 const auto theme = style.name.substr(0, separator);
                 const auto mode =
                     separator == std::string::npos ? "" : style.name.substr(separator + 1);
-                if ((theme != "github" && theme != "material" && theme != "nord" &&
-                     theme != "rose-pine") ||
+                if (!PanelStyle::validTheme(theme) ||
                     (mode != "light" && mode != "dark")) {
                     throw std::invalid_argument("theme");
                 }
@@ -282,10 +281,11 @@ class VoiceAddon final : public fcitx::AddonInstance {
             if (verb == "SELECTION" && fields.size() == 3) {
                 return id + "\tOK\t" + sink_.selection(fields[2]);
             }
-            if (verb == "SHOW" && fields.size() == 7) {
+            if (verb == "SHOW" && (fields.size() == 7 || fields.size() == 8)) {
                 return id + "\tOK\t" +
                        sink_.show(fields[2], std::stoull(fields[3]), hexDecode(fields[4]),
-                                  hexDecode(fields[5]), hexDecode(fields[6]));
+                                  hexDecode(fields[5]), hexDecode(fields[6]),
+                                  fields.size() == 8 ? fields[7] : "both");
             }
             if (verb == "COMMIT" && fields.size() == 5) {
                 return id + "\tOK\t" + sink_.commit(fields[2], fields[3], hexDecode(fields[4]));

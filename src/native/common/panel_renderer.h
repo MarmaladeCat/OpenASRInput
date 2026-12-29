@@ -2,6 +2,7 @@
 
 #include "panel_style.h"
 #include "preview_buffer.h"
+#include "ui_language.h"
 
 #include <algorithm>
 #include <cairo/cairo.h>
@@ -27,7 +28,7 @@ inline void rounded(cairo_t *cr, double x, double y, double w, double h, double 
     cairo_close_path(cr);
 }
 inline void label(cairo_t *cr, const std::string &text, double x, double y, double size,
-                  unsigned int rgb, int width = -1) {
+                  unsigned int rgb, int width = -1, bool center = false) {
     auto *layout = pango_cairo_create_layout(cr);
     auto *font = pango_font_description_new();
     pango_font_description_set_family(font, "sans");
@@ -39,6 +40,8 @@ inline void label(cairo_t *cr, const std::string &text, double x, double y, doub
     if (width >= 0) {
         pango_layout_set_width(layout, width * PANGO_SCALE);
         pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_START);
+        if (center)
+            pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
     }
     color(cr, rgb);
     cairo_move_to(cr, x, y);
@@ -47,22 +50,23 @@ inline void label(cairo_t *cr, const std::string &text, double x, double y, doub
     g_object_unref(layout);
 }
 inline std::string stateLabel(const std::string &state) {
+    const bool zh = chineseUI();
     if (state == "listening")
-        return "录音中";
+        return zh ? "录音中" : "Recording";
     if (state == "connecting")
-        return "录音缓存";
+        return zh ? "录音缓存" : "Buffering";
     if (state == "edit-connecting")
-        return "指令缓存";
+        return zh ? "指令缓存" : "Buffering";
     if (state == "edit-listening")
-        return "听取指令";
+        return zh ? "听取指令" : "Listening";
     if (state == "edit-pausing")
-        return "识别指令";
+        return zh ? "识别指令" : "Decoding";
     if (state == "edit-processing")
-        return "修改中";
+        return zh ? "修改中" : "Editing";
     if (state == "pausing")
-        return "收尾中";
+        return zh ? "收尾中" : "Finishing";
     if (state == "needs-config")
-        return "需设置";
+        return zh ? "需设置" : "Setup";
     return state;
 }
 } // namespace panel
@@ -77,7 +81,7 @@ inline void drawPanel(cairo_t *cr, int panelWidth, const PanelStyle &style,
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-    rounded(cr, 1, 1, w - 2, PanelHeight - 2, style.radius - 1);
+    rounded(cr, 1, 1, w - 2, style.height() - 2, style.radius - 1);
     color(cr, p[0]);
     cairo_fill_preserve(cr);
     color(cr, p[2]);
@@ -131,14 +135,23 @@ inline void drawPanel(cairo_t *cr, int panelWidth, const PanelStyle &style,
     rounded(cr, w - 102, 20, 80, 25, 12.5);
     color(cr, state == "listening" ? p[9] : p[8]);
     cairo_fill(cr);
-    label(cr, stateLabel(state), w - 85, 23, 13, state == "listening" ? p[10] : p[7]);
+    const bool zh = chineseUI();
+    label(cr, state == "final-only" ? (zh ? "仅定稿" : "Final only") : stateLabel(state),
+          w - 102, 23, 13, state == "listening" ? p[10] : p[7], 80, true);
 
-    rounded(cr, 20, 58, w - 40, 43, 9);
-    color(cr, p[1]);
-    cairo_fill(cr);
-    label(cr, buffer.text.empty() ? "等待语音识别…" : buffer.text, 34, 68, style.fontSize,
-          buffer.text.empty() ? p[4] : p[3], static_cast<int>(w - 138));
-    label(cr, std::to_string(buffer.words) + " / 20", w - 82, 71, 12, p[4]);
+    cairo_save(cr);
+    if (style.slim) {
+        cairo_translate(cr, 0, -60);
+    } else {
+        rounded(cr, 20, 58, w - 40, 43, 9);
+        color(cr, p[1]);
+        cairo_fill(cr);
+        const char *waiting = zh ? "等待语音识别…" : "Waiting for speech…";
+        label(cr, buffer.text.empty() ? waiting : buffer.text, 34, 68, style.fontSize,
+              buffer.text.empty() ? p[4] : p[3], static_cast<int>(w - 138));
+        if (!buffer.text.empty())
+            label(cr, std::to_string(buffer.words) + " / 20", w - 82, 71, 12, p[4]);
+    }
 
     double x = 24;
     const bool compact = w < 620;
@@ -150,19 +163,21 @@ inline void drawPanel(cairo_t *cr, int panelWidth, const PanelStyle &style,
         label(cr, hint, x + keyWidth + 8, 119, 12, p[4]);
         x += keyWidth + hintWidth + (compact ? 16 : 28);
     };
+    const char *toggle = compact ? (zh ? "启停" : "Toggle") : (zh ? "暂停 / 恢复" : "Pause / resume");
     key(compact ? "⇧ Space" : "Shift + Space",
-        state == "needs-config" ? "重试"
-        : compact               ? "启停"
-                                : "暂停 / 恢复",
-        compact ? 62 : 96, compact ? 30 : 70);
+        state == "needs-config" ? (zh ? "重试" : "Retry") : toggle, compact ? 62 : 96,
+        compact ? 44 : 104);
     if (state == "needs-config") {
-        label(cr, "请打开设置检查 Portal 连接与识别档案", x, 119, 12, p[4],
-              static_cast<int>(w - x - 24));
+        label(cr, zh ? "请打开设置检查 Portal 连接与识别档案"
+                     : "Check your Portal connection and profile in Settings",
+              x, 119, 12, p[4], static_cast<int>(w - x - 24));
     } else {
-        key("Enter", "收尾", compact ? 42 : 46, 30);
-        key("Esc", "取消", compact ? 32 : 34, 30);
+        key("Enter", zh ? "收尾" : "Finish", compact ? 42 : 46, 44);
+        key("Esc", zh ? "取消" : "Cancel", compact ? 32 : 34, 44);
         if (w >= 720)
-            label(cr, "Alt + Z 也可启停", x, 119, 11, p[4], static_cast<int>(w - x - 24));
+            label(cr, zh ? "Alt + Z 也可启停" : "Alt + Z also toggles recording", x, 119, 11, p[4],
+                  static_cast<int>(w - x - 24));
     }
+    cairo_restore(cr);
 }
 } // namespace openasrinput

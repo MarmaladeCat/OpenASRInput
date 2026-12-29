@@ -188,13 +188,18 @@ def build(output, framework="auto", native_build=None, runtime_dir=None, *, stag
             package_extensions(stage / "usr/share/gnome-shell/extensions")
         desktop = stage / "usr/share/applications/openasrinput.desktop"
         desktop.parent.mkdir(parents=True)
-        for mode, label in (("local", "本地"), ("remote", "远程")):
-            entry = desktop if mode == "local" else desktop.with_name("openasrinput-remote.desktop")
-            entry.write_text(
-                f"[Desktop Entry]\nType=Application\nName=OpenASRInput 设置页面-{label}\n"
-                f"Exec=/usr/bin/openasrinput settings --{mode}\n"
-                "Icon=openasrinput\nTerminal=false\nCategories=Utility;Accessibility;\n"
-            )
+        desktop.write_text(
+            "[Desktop Entry]\nType=Application\nName=openasrinput\n"
+            "Exec=/usr/bin/openasrinput\nIcon=openasrinput\n"
+            "Terminal=false\nCategories=Utility;Accessibility;\n"
+        )
+        desktop.chmod(0o755)
+        desktop.with_name("openasrinput-remote.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=OpenASRInput Remote Settings\n"
+            "Name[zh_CN]=OpenASRInput 远程设置\nExec=/usr/bin/openasrinput settings --remote\n"
+            "Icon=openasrinput\nTerminal=false\nCategories=Utility;Accessibility;\n"
+        )
+        shutil.copy2(ROOT / "packaging/desktop-links", app.parent / "desktop-links")
         shutil.copy2(ROOT / "packaging/tray.py", stage / "usr/lib/openasrinput/tray.py")
         icon = stage / "usr/share/icons/hicolor/scalable/apps/openasrinput.svg"
         icon.parent.mkdir(parents=True, exist_ok=True)
@@ -237,8 +242,9 @@ def build(output, framework="auto", native_build=None, runtime_dir=None, *, stag
         )
         control = stage / "DEBIAN"
         control.mkdir()
-        shutil.copy2(ROOT / "packaging/postinst", control / "postinst")
-        (control / "postinst").chmod(0o755)
+        for name in ("postinst", "prerm"):
+            shutil.copy2(ROOT / "packaging" / name, control / name)
+            (control / name).chmod(0o755)
         source_metadata = stage / "debian"
         source_metadata.mkdir()
         (source_metadata / "control").write_text(

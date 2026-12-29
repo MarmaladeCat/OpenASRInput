@@ -38,7 +38,7 @@ async function verifyLayout(window) {
           input.value = value;
           input.dispatchEvent(new Event('input', {bubbles:true}));
         }`);
-        for (const page of ['appearance', 'audio', 'portal', 'text-edit', 'input', 'hotwords', 'runtime']) {
+        for (const page of await js(`Array.from(document.querySelectorAll('#settings-nav [role=tab]:not([hidden])'), t=>t.dataset.page)`)) {
           await js(`document.getElementById('tab-${page}').click()`);
           await paint();
           const layout = await js(`(() => {
@@ -90,7 +90,7 @@ async function verifyLayout(window) {
           for (const control of controls)
             assert.ok(control.reachable, name + ': control reachable: ' + control.id);
           report.layouts.at(-1).controls = controls;
-          if (['appearance', 'portal', 'input'].includes(page)) {
+          if (['appearance', 'portal', 'input', 'panel', 'shortcuts'].includes(page)) {
             const image = await window.screenshot();
             const file = name + '.png';
             fs.writeFileSync(path.join(output, file), image);
@@ -101,7 +101,7 @@ async function verifyLayout(window) {
     }
   }
   // All existing theme choices still produce distinct readable light/dark surfaces.
-  for (const theme of ['github', 'material', 'nord', 'rose-pine']) {
+  for (const theme of ['github', 'material', 'nord', 'evergreen']) {
     const surfaces = [];
     for (const mode of ['light', 'dark']) {
       await js(`for (const [id, value] of [['settings-theme', '${theme}'], ['settings-color-mode', '${mode}']]) {

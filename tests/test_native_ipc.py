@@ -223,7 +223,9 @@ def main():
                 print("Native cursor-panel screenshot:", picture)
 
             core = Controller(bridge)
+            # This journey checks the application's preedit as well as the panel.
             core.toggle()
+            core.presentation = "both"
             command("CAP_REPEAT")
             assert bridge.valid(core.lease), (
                 "benign client capability update invalidated the voice target"

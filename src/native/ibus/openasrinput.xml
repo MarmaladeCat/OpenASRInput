@@ -2,7 +2,7 @@
 <component>
   <name>org.freedesktop.IBus.OpenASRInput</name>
   <description>OpenASRInput</description>
-  <version>1.14.0</version>
+  <version>1.4.0</version>
   <license>MIT</license>
   <author>OpenASRInput</author>
   <homepage></homepage>
@@ -13,8 +13,8 @@
   <engines>
     <engine>
       <name>openasrinput</name>
-      <longname>OpenASRInput 语音</longname>
-      <description>语音输入</description>
+      <longname>OpenASRInput</longname>
+      <description>Voice input / 语音输入</description>
       <language>zh</language>
       <license>MIT</license>
       <author>OpenASRInput</author>

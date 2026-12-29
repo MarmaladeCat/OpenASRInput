@@ -35,6 +35,9 @@ assert.equal(top.x, -772);
 assert.equal(top.y, -88);
 const monitor = { x: 1920, y: 0, width: 1200, height: 900 };
 const fixed = positionPanel(frame, monitor);
+const slim = positionPanel({ ...frame, slim: true }, monitor);
+assert.equal(slim.height, 96);
+assert.equal(slim.y + slim.height, fixed.y + fixed.height);
 assert.equal(fixed.x, 2140);
 assert.equal(fixed.y, 728); // Relative cursor must not be interpreted as screen coordinates.
 const caret = positionPanel(frame, monitor, { x: 2900, y: 840, width: 2, height: 24 });

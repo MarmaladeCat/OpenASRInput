@@ -52,8 +52,8 @@ class Panel:
                 self.close()
         return self.status
 
-    def show(self, text, wave, state):
-        return self.request("SHOW", *(value.encode().hex() for value in (text, wave, state)))
+    def show(self, text, wave, state, slim=False):
+        return self.request("SHOW", *(value.encode().hex() for value in (text, wave, state)), int(slim))
 
     def hide(self):
         self.request("HIDE")

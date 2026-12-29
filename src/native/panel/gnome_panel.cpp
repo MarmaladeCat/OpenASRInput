@@ -76,6 +76,7 @@ void GnomePanel::show(const PanelContext &context, const PanelStyle &style,
          << ",\"wave\":" << jsonString(wave) << ",\"state\":" << jsonString(state)
          << ",\"width\":" << style.width << ",\"scale\":" << style.scale
          << ",\"fontSize\":" << style.fontSize << ",\"radius\":" << style.radius
+         << ",\"slim\":" << (style.slim ? "true" : "false")
          << ",\"position\":" << jsonString(style.position)
          << ",\"transparency\":" << style.transparency
          << ",\"globalCursor\":" << (context.globalCursor ? "true" : "false") << ",\"cursor\":["

@@ -30,6 +30,8 @@
 
 Portal 保证按音频顺序的不可变前缀和可替换尾部，包括交错的二遍结果。Input 每个唯一公共 final 只提交一次；final 可以短于先前预览，剩余尾部随后使用新 ID。不通过回滚原生提交修补上游乱序。
 
+`input.presentation` 可取 `inline`、`both` 或 `panel`（默认），每轮录音开始时固定。本地 `SHOW` 请求在十六进制编码的状态后附加模式；省略时保留旧版桥接行为。密集的 partial 按序更新记录，界面每次刷新只显示最新初稿，final 不合并。Windows 根据已超时的请求编号丢弃迟到的回复，不重试结果不明的写入。
+
 缓存 PCM 发完、发送 audio.end 时启用一次性 `finalizeTimeoutMs`，当时已经等待中的 receive 也采用新截止时间；partial 不续期。WS 关闭但无终态不算成功；retryable 仅允许新会话尝试，不表示可安全重提已有文字。
 
 ## 本地桥接契约
@@ -45,6 +47,8 @@ Alt 仅在成功读取非空选区时执行修改；无选区或可选选区读�
 仅普通听写的展示/提交会清除中文 `。！？` 后的 ASCII 填充空格，覆盖同一轮跨 final 的边界；英文词间空格和换行保留。协议账本保留原文校验修订和定稿；选区修改模型结果不做此处理。
 
 ## 设置与个人热词
+
+`GET /api/themes` 列出兼容配色。`themes.installed` 记录已导入的预设 ID，界面也会保留旧配置选中的配色。`themes.custom` 以稳定 ID 保存校验过的 v1 文件。`overlay.theme: "settings"` 跟随 `settings.theme`，保留 `overlay.colorMode`。使用配置版本一次提交这些修改。热词响应的 `configRevision` 是当前连接的不透明标识，与 Portal 词表 `revision` 一起原样传回。保存无关本地设置不会使该标识失效。
 
 本地默认监听回环端口 10088，显式远程模式监听 0.0.0.0:10188。页面将链接片段作为 `X-Settings-Launch` 发给 `/_settings/info`、`POST /_settings/login` 和 `POST /_settings/exit`。登录后获得独立页面令牌；仅凭链接不能读取配置。`GET /api/settings/session` 读取原有截止时间。受保护请求检查令牌、有效期和来源。`settings.timeoutMinutes` 为 0–525600 的整数，默认 20，0 表示不限时。修改时长后本页重新计时，普通操作及刷新不续期。并发保存发生冲突时请刷新再编辑。
 

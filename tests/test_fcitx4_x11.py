@@ -188,6 +188,8 @@ def main():
                             print("XIM", line, flush=True)
                         if line[0] == "TEXT":
                             committed.append(bytes.fromhex(line[1]).decode())
+                        if line[0] == "PREEDIT":
+                            assert line[1] != "只在面板".encode().hex()
                         if line[0] == kind and (value is None or line[1] == value):
                             return line
                     raise AssertionError((kind, value))
@@ -244,14 +246,18 @@ def main():
                 phase = "preedit-reset"
                 lease = request("BEGIN")
                 assert lease != "unavailable", "XIM context not available"
+                assert request(
+                    "SHOW", lease, "1", "只在面板".encode().hex(), "", b"listening".hex(), "panel"
+                ) == "accepted"
                 assert (
                     request(
                         "SHOW",
                         lease,
-                        "1",
+                        "2",
                         "工圆".encode().hex(),
                         "▁▃▆".encode().hex(),
                         b"listening".hex(),
+                        "inline",
                     )
                     == "accepted"
                 )
@@ -282,6 +288,7 @@ def main():
                         "公园。".encode().hex(),
                         "▂▅█".encode().hex(),
                         b"listening".hex(),
+                        "both",
                     )
                     == "accepted"
                 )

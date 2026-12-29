@@ -12,11 +12,23 @@ import socket
 import stat
 from pathlib import Path
 
+PANEL_STATES = {
+    "listening": ("录音中", "Recording"),
+    "connecting": ("录音缓存", "Buffering"),
+    "edit-connecting": ("指令缓存", "Buffering"),
+    "edit-listening": ("听取指令", "Listening"),
+    "edit-pausing": ("识别指令", "Decoding"),
+    "edit-processing": ("修改中", "Editing"),
+    "pausing": ("收尾中", "Finishing"),
+    "needs-config": ("需设置", "Setup"),
+}
+
 
 class BridgeState:
     """Context epochs and idempotency, independent of GI for contract testing."""
 
-    def __init__(self):
+    def __init__(self, chinese=False):
+        self.chinese = chinese
         self.engine = None
         self.epoch = 0
         self.lease = None
@@ -58,7 +70,7 @@ class BridgeState:
                 }
             )
         if verb == "THEME":
-            self.hidden = len(args) > 6 and args[6] == "hidden"
+            self.hidden = args[6:7] == ("hidden",) or args[7:8] == ("100",)
             if self.panel:
                 self.panel.request("THEME", *args)
             return "accepted"
@@ -123,14 +135,21 @@ class BridgeState:
             if len(self.accepted) > 4096:
                 del self.accepted[next(iter(self.accepted))]
             return "accepted"
-        if verb == "SHOW" and len(args) == 5:
+        if verb == "SHOW" and len(args) in (5, 6):
+            mode = args[5] if len(args) == 6 else "both"
+            if mode not in ("inline", "both", "panel"):
+                return "failed"
             revision = int(args[1])
             if revision > self.revision:
-                text, wave, state = [bytes.fromhex(value).decode("utf-8") for value in args[2:]]
-                custom = self.panel and self.panel.show(text, wave, state).get("customAppearance")
-                auxiliary = "" if custom or self.hidden else state + " " + wave + "\n" + text
+                text, wave, state = [bytes.fromhex(value).decode("utf-8") for value in args[2:5]]
+                slim = mode == "inline" and self.selected is None
+                displayed = "" if slim else text
+                custom = self.panel and self.panel.show(displayed, wave, state, slim).get("customAppearance")
+                label = PANEL_STATES.get(state, (state, state))[0 if self.chinese else 1]
+                row = "" if slim else "\n" + displayed
+                auxiliary = "" if custom or self.hidden else label + " " + wave + row
                 if self.selected is None:
-                    self.engine.preview(text, auxiliary)
+                    self.engine.preview("" if mode == "panel" else text, auxiliary)
                 else:
                     # Preedit can replace/collapse a selection in GTK. Instructions
                     # belong only in the panel until the final CommitText.
@@ -177,7 +196,8 @@ def run(path):
     from gi.repository import GLib, IBus
 
     IBus.init()
-    state = BridgeState()
+    chinese = GLib.get_language_names()[0].startswith("zh")
+    state = BridgeState(chinese=chinese)
     from panel_client import Panel
 
     state.panel = Panel()
@@ -313,7 +333,7 @@ def run(path):
 
     bus = IBus.Bus.new()
     if not bus.is_connected():
-        raise RuntimeError("IBus 未运行")
+        raise RuntimeError("IBus 未运行" if chinese else "IBus is not running")
     bus.connect("disconnected", lambda *_: loop.quit())
     factory = IBus.Factory.new(bus.get_connection())
     factory.add_engine("openasrinput", Engine.__gtype__)
@@ -327,8 +347,8 @@ def run(path):
     component.add_engine(
         IBus.EngineDesc.new(
             "openasrinput",
-            "OpenASRInput 语音",
-            "语音输入",
+            "OpenASRInput 语音" if chinese else "OpenASRInput Voice",
+            "语音输入" if chinese else "Voice input",
             "zh",
             "MIT",
             "OpenASRInput",
@@ -345,7 +365,9 @@ def run(path):
     if path.exists():
         info = path.lstat()
         if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
-            raise RuntimeError("IBus 桥接路径已被其他文件占用")
+            raise RuntimeError(
+                "IBus 桥接路径已被其他文件占用" if chinese else "The IBus bridge path is already in use"
+            )
         path.unlink()
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     # The lifetime lock prevents a second helper replacing a live endpoint.

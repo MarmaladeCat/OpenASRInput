@@ -171,10 +171,56 @@ async function run() {
   assert.equal(JSON.parse(fs.readFileSync(config)).portal.activePortalCardId, '');
   await click('#portal-card-list form [data-action=use]');
   await wait('document.querySelector("#portal-card-list form").classList.contains("selected")');
+  const savedCard = '#portal-card-list form';
+  assert.equal(await win.locator('.portal-card.selected').count(), 1);
+  assert.equal(await win.getAttribute(`${savedCard} [data-role=admin]`, 'href'), origin + '/admin');
   fs.writeFileSync(
     path.join(root, 'test-results', 'portal-cards.png'),
     await win.screenshot()
   );
+  await input(savedCard, { profileId: 'test', apiKey: 'draft', url: 'https://new.example' });
+  assert.equal(await win.inputValue(`${savedCard} [name=profileId]`), '');
+  assert.equal(await win.inputValue(`${savedCard} [name=apiKey]`), '');
+  assert.ok(await win.locator(`${savedCard} [name=apiKey]`).evaluate(field => field.required));
+  await click('#save');
+  await wait('document.getElementById("feedback").textContent.includes("设置已保存")');
+  assert.equal(await win.inputValue(`${savedCard} [name=url]`), 'https://new.example');
+  assert.equal(JSON.parse(fs.readFileSync(config)).portal.url, origin);
+  // A stale tab cannot overwrite installed palettes or the other tab's draft.
+  await click('#reload');
+  await wait('document.querySelector("#portal-card-list [name=url]").value === ' + JSON.stringify(origin));
+  await click('#tab-appearance');
+  const other = await win.context().newPage();
+  await other.goto(ready.settingsUrl);
+  await browser.signIn(other);
+  await other.waitForSelector('#settings-theme option[value=evergreen]', {state: 'attached'});
+  const palette = { bg: '#fafafa', subtle: '#eeffee', line: '#cccccc', text: '#222222',
+    muted: '#444444', accent: '#335544', active: '#eeeeee' };
+  const custom = { version: 1, name: 'Two tabs', light: palette, dark: { ...palette, accent: '#abcdef' } };
+  await win.click('[data-theme-store]');
+  await win.locator('.theme-store input[type=file]').setInputFiles({
+    name: 'two.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(custom))
+  });
+  await win.getByText('Two tabs', { exact: true }).filter({visible:true}).first().waitFor();
+  await win.keyboard.press('Escape');
+  await win.click('#tab-panel');
+  await win.selectOption('#theme', 'settings');
+  await win.selectOption('#color-mode', 'dark');
+  await win.click('#save');
+  await other.waitForFunction(() => document.querySelector('#settings-theme').value.startsWith('custom-'));
+  assert.equal(await other.locator('#voice-preview').evaluate(el => el.style.getPropertyValue('--accent')), '#abcdef');
+  await win.click('#tab-appearance');
+  await other.selectOption('#settings-theme', 'evergreen');
+  await win.selectOption('#settings-theme', 'material');
+  await win.click('#save');
+  await wait('document.getElementById("dirty-indicator").hidden');
+  await other.click('#save');
+  await other.waitForFunction(() => !document.querySelector('#save').disabled);
+  assert.equal(await other.inputValue('#settings-theme'), 'evergreen');
+  const result = JSON.parse(fs.readFileSync(config));
+  assert.equal(result.settings.theme, 'material');
+  assert.deepEqual(Object.values(result.themes.custom), [custom]);
+  await other.close();
   console.log(
     'PASS Portal cards: multiple connections, independent keys, per-card status/latency, active selection, failure isolation, reload and deletion'
   );

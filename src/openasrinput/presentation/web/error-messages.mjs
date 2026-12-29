@@ -232,10 +232,11 @@ export const errorMessages = {
   请选择支持的设置页面主题和亮暗模式: 'Select a supported settings theme and color mode',
   '当前语音缓冲固定为 20 词': 'The voice preview buffer is fixed at 20 words',
   普通键盘内联预编辑选项无效: 'Invalid keyboard inline preedit option',
+  语音识别显示方式无效: 'Invalid dictation preview mode',
   '输入框架必须是 auto、ibus、fcitx4 或 fcitx5':
     'Input framework must be auto, ibus, fcitx4, or fcitx5',
-  '桥接 socket 需要填写长度小于 108 字节的绝对路径':
-    'Bridge socket must be an absolute path shorter than 108 bytes',
+  '桥接 socket 需要填写不超过 100 字节的绝对路径（预留框架后缀）':
+    'Bridge socket must be an absolute path of at most 100 bytes, allowing for the framework suffix.',
   'Portal 端口无效': 'Invalid Portal port',
   '{0}必须在 {1} 之间': ['{0} must be between {1}', [0]],
   '{0}必须是整数': ['{0} must be an integer', [0]],

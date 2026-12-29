@@ -1,12 +1,18 @@
-# OpenASRInput 1.14.0 版本说明
+# OpenASRInput 1.4.0 版本说明
 
 [English](release.md) | **简体中文**
 
 ready 等待覆盖 Portal 排队和初始化预算，预录缓存有界为 60 秒。各启动方式使用同一 OpenASR 身份数据目录，包启用状态与配置放在一起。
 
-本版增加按需启动的本地与远程设置入口、密码登录和“退出设置”。主题商店支持导入 OpenASR Theme v1 文件，每款主题包含亮暗两套配色。
+本版增加按需启动的本地与远程设置入口、密码登录和“退出设置”。“管理主题”支持导入 OpenASR Theme v1 文件，每款主题包含亮暗两套配色。Linux 和 Windows 可从托盘恢复本地设置窗口。输入面板预览持续三秒；退出设置时显示两秒提示，再关闭桌面窗口。
 
-使用 `_Wanxiang.zip`（Windows）或 `_Wanxiang.deb`（Linux）时，请按 [万象完整包指南](https://github.com/MarmaladeCat/OpenASRInput/blob/main/docs/installation.zh-CN.md#可选万象完整包) 操作。先核对配套 `.sha256`，Windows 请完整解压 ZIP 并运行 `Install.cmd`。
+录音状态、快捷键提示、托盘菜单与远程设置弹窗跟随桌面语言显示中文或英文。设置页可独立切换语言。
+
+每个 Portal 在独立卡片内编辑，切换服务地址需重新提供对应的 Key。网页与面板共用已保存主题，各自选择亮暗模式。仅在输入框预览时改用两行录音面板。Windows 托盘打开本地设置时会将窗口移到前台，已最小化的窗口也会恢复。
+
+`openasrinput` 启动输入法并打开本地设置，Windows 交互式合装后同时打开 Portal 本地设置。可选择在本机记住密码 30 天。Windows 采用 WASAPI 共享录音；Linux 使用独立标识的录音流。
+
+听写初稿默认仅在面板预览，可在“输入面板”中改为仅在输入框预览或两处同步预览。密集修订时只刷新最新初稿，每段定稿仍按顺序提交。Windows 会忽略已超时桥接请求的迟到回复。密码框在大写锁定开启时显示提示。
 
 Input 需要本机或远程 [OpenASRPortal](https://github.com/MarmaladeCat/OpenASRPortal)。请从 [Portal 下载页](https://github.com/MarmaladeCat/OpenASRPortal/releases) 获取并按照 [配置手册](https://github.com/MarmaladeCat/OpenASRPortal/blob/main/docs/user-guide.zh-CN.md) 设置。Input Release 是合体安装包的计划分发入口；每个安装包配同名 `.sha256`，每份仅含该包的一行校验记录。
 
@@ -20,11 +26,11 @@ Input 支持 Portal 的 DeepSeek 语音识别档案，协商 120 秒录音上限
 
 录音轮次使用 295 秒与协商档案上限的较小值，包括 Portal 就绪前采集和停止尾帧。核对创建／ready 快照，超限预缓存在上传前拒绝。收尾会更新已等待中的 receive 截止时间。设置显示真实预览时机和当前录音上限，有序公共 final 仍只提交原生目标一次。
 
-本地设置页采用独立且由服务端校验的有效期：默认 20 分钟，可在外观页修改，0 表示不限时。刷新不续期。到期后浏览器允许则关闭标签页，否则显示不可操作的过期提示；重新打开设置会创建新会话，不停止听写。
+在 **连接与关于 → 设置会话** 中修改页面有效期。每个本地设置页独立计时，默认 20 分钟，设为 0 表示不限时。刷新不续期。到期后浏览器允许则关闭标签页，否则显示不可操作的过期提示；重新打开设置会创建新会话，不停止听写。
 
 设置页改用中英文语言下拉框，切换时保留正在填写的表单。组合包中的 Portal 管理界面新增上游就地编辑、面板内连接测试结果及代理可用性与耗时测试。
 
-组合包包含 Input 1.14.0 和独立版本的 Portal 1.14.0，支持百炼/Soniox 真正流式识别、Boson AI Higgs STT，以及每上游独立 HTTP/HTTPS 代理选择。选择 Boson 档案后按语段接收定稿文字，该提供商不返回逐字预览；Input 识别协议仍为 v1。
+组合包包含 Input 1.4.0 和独立版本的 Portal 1.4.0，支持百炼/Soniox 真正流式识别、Boson AI Higgs STT，以及每上游独立 HTTP/HTTPS 代理选择。选择 Boson 档案后按语段接收定稿文字，该提供商不返回逐字预览；Input 识别协议仍为 v1。
 
 Windows x64、Linux amd64/ARM64 合体安装、OpenASR 公共根目录下的私有用户配置、旧配置迁移、安装后按需首次设置，以及右上角中英文切换，详见 [安装说明](installation.zh-CN.md)。
 
@@ -32,11 +38,11 @@ Windows 目标识别容忍可选 UIA 值/位置能力缺失，并增加 PowerPoi
 
 Windows 自定义编辑器输入独立核验可选的值、文本和光标能力，也处理写入后提供者接口失败的情况；提供者查询结束后重新检查焦点。完全没有可靠确认基线时，字符输入路径在发送文字前报告失败；不重复不确定的写入。
 
-渲染器编辑框（包括占位提示和嵌套段落控件）在只有光标、没有明确文字选区时，先将临时识别文字显示在面板，不论框内为空还是已有文字；稳定文字仍直接输入原光标处。首段定稿确认后，文本/光标检查点匹配时后续预览可恢复行内更新；明确文字选区也可使用行内预览。这样避免修改不可靠的空 UIA 范围或误把占位提示当作正文。焦点保护与定稿去重继续生效。
+选择“仅在输入框预览”或“在面板和输入框同时预览”时，即使输入框为空，首份初稿也会直接出现在已核验的光标处。修订只替换本轮临时文字，定稿只输入一次。编辑器无法安全修订时，输入法会等到定稿后再写入；仅在输入框预览时，扁平面板会提示“仅定稿”。旧版桥接请求在光标位置未经核验时仍暂缓行内预览。预览超时后，本轮录音不再写入文字。
 
 Windows 单独安装在维护与卸载时恢复自定义程序目录。选择卸载并删除配置时，使用已登记的实际安装位置，不再回退到默认程序路径。
 
-本产品版本与包工具元数据统一为 1.14.0，公开识别协议保持 v1。全部文档提供英文默认入口及对应中文链接。
+本产品版本与包工具元数据统一为 1.4.0，公开识别协议保持 v1。全部文档提供英文默认入口及对应中文链接。
 
 ## 本版能力
 
@@ -49,7 +55,7 @@ PowerPoint 的 `mdiClass` 和 `paneClassDC` 文档窗口均使用 Office 选区�
 
 ## 下载与阅读
 
-独立包为 `OpenASRInput_1.14.0_linux_amd64.deb`、`OpenASRInput_1.14.0_linux_arm64.deb` 或 `OpenASRInput_1.14.0_windows_amd64.msi`。组合包追加所含 Portal 的版本：`OpenASRInput_1.14.0_windows_amd64_OpenASRPortal_1.14.0.msi`，或 `OpenASRInput_1.14.0_linux_<架构>_OpenASRPortal_1.14.0.deb`。Linux 合体 DEB 以 `openasrinput-portal` 管理两个应用，安装、替换和卸载交由 APT。安装包自带私有 Python，Linux 仍需对应桌面输入法框架。
+独立包为 `OpenASRInput_1.4.0_linux_amd64.deb`、`OpenASRInput_1.4.0_linux_arm64.deb` 或 `OpenASRInput_1.4.0_windows_amd64.msi`。组合包追加所含 Portal 的版本：`OpenASRInput_1.4.0_windows_amd64_OpenASRPortal_1.4.0.msi`，或 `OpenASRInput_1.4.0_linux_<架构>_OpenASRPortal_1.4.0.deb`。Linux 合体 DEB 以 `openasrinput-portal` 管理两个应用，安装、替换和卸载交由 APT。安装包自带私有 Python，Linux 仍需对应桌面输入法框架。
 
 GitHub Release 附件只保留软件包及每包一个同名 `.sha256`，每份只含一行校验记录。在线阅读[使用手册](user-guide.zh-CN.md)和[安装说明](installation.zh-CN.md)。本地构建目录保留完整文档归档、manifest.json 和 SHA256SUMS；构建清单不代表平台认证。
 
@@ -57,6 +63,6 @@ GitHub Release 附件只保留软件包及每包一个同名 `.sha256`，每份�
 
 Fcitx4 仅用于 X11；Wayland 按桌面和框架单独验收。不同应用的原生输入能力可能不同。demo 不向真实应用上屏。升级前退出应用、备份本地配置，保留已有 Portal Key；旧活动会话不续传。
 
-Linux Alt+Z / Windows Alt+X 在无选区或不支持选区读取时退回普通听写；可选 UIA 查询失败不再阻止有效编辑目标。设置页明确两个平台的快捷键。普通听写清除中文 `。！？` 后填充空格，保留英文词间空格和换行。见[可选万象完整包与清理说明](installation.zh-CN.md)。
+Linux Alt+Z / Windows Alt+X 在无选区或不支持选区读取时退回普通听写；可选 UIA 查询失败不再阻止有效编辑目标。设置页明确两个平台的快捷键。普通听写清除中文 `。！？` 后填充空格，保留英文词间空格和换行。见[安装与清理说明](installation.zh-CN.md)。
 
 尚未验证的系统、原生目标、安装升级和真实录音须在交付验收中列明。后续版本在此按版本记录用户可见变化和兼容要求，不加入日常开发日志。

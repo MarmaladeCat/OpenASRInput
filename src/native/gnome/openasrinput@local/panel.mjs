@@ -1,9 +1,11 @@
 // Data/geometry contract shared by the Shell renderer and isolated Node tests.
 export const HEIGHT = 156;
+export const panelHeight = frame => frame.slim ? 96 : HEIGHT;
 
 export function validateFrame(payload) {
   if (typeof payload !== 'string' || payload.length > 16384) throw new Error('Invalid frame size');
   const frame = JSON.parse(payload);
+  if (frame.slim != null && typeof frame.slim !== 'boolean') throw new Error('Invalid layout');
   if (frame.position == null) frame.position = 'cursor';
   if (frame.transparency == null) frame.transparency = 0;
   if (
@@ -74,10 +76,10 @@ export function positionPanel(frame, workArea, shellCursor = null) {
   const scale = Math.min(
     frame.scale,
     Math.max(1, workArea.width - margin * 2) / 320,
-    Math.max(1, workArea.height - margin * 2) / HEIGHT
+    Math.max(1, workArea.height - margin * 2) / panelHeight(frame)
   );
   const width = Math.max(1, Math.floor(Math.min(frame.width * scale, workArea.width - margin * 2))),
-    height = Math.floor(HEIGHT * scale);
+    height = Math.floor(panelHeight(frame) * scale);
   const cursor =
     shellCursor ||
     (frame.globalCursor

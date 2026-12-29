@@ -34,6 +34,7 @@ int main(int argc, char **argv) {
     fcitx::EventLoop loop;
     openasrinput::VoicePanel panel(loop);
     openasrinput::PanelContext context;
+    bool slim = false;
     if (const auto *display = std::getenv("DISPLAY"))
         context.display = std::string("x11:") + display;
     std::string input, text, wave, state;
@@ -69,12 +70,13 @@ int main(int argc, char **argv) {
                         style.colors[i] = std::stoul(colors[i], nullptr, 16);
                     style.placement(fields[7], fields[8]);
                     panel.setStyle(style);
-                } else if (fields[0] == "SHOW" && fields.size() == 4) {
+                } else if (fields[0] == "SHOW" && (fields.size() == 4 || fields.size() == 5)) {
+                    slim = fields.size() == 5 && fields[4] == "1";
                     text = decode(fields[1]);
                     wave = decode(fields[2]);
                     state = decode(fields[3]);
                     context.focused = true;
-                    panel.show(context, text, wave, state);
+                    panel.show(context, text, wave, state, slim);
                 } else if (fields[0] == "ANCHOR" && fields.size() == 6) {
                     context.x = std::stoi(fields[1]);
                     context.y = std::stoi(fields[2]);
@@ -82,7 +84,7 @@ int main(int argc, char **argv) {
                     context.height = std::stoi(fields[4]);
                     context.globalCursor = fields[5] == "1";
                     if (context.focused)
-                        panel.show(context, text, wave, state);
+                        panel.show(context, text, wave, state, slim);
                 } else if (fields[0] == "HIDE") {
                     context.focused = false;
                     panel.hide();

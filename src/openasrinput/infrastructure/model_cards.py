@@ -5,6 +5,8 @@ import hashlib
 import json
 from urllib.parse import urlsplit
 
+from .endpoint import same_origin
+
 DEEPSEEK_URLS = ("https://api.deepseek.com", "https://api.deepseek.com/v1")
 FIELDS = {"id", "name", "provider", "url", "model", "apiKey"}
 
@@ -112,9 +114,10 @@ def merge_cards(cards, previous, *, complete=False):
             raise ValueError("清除密钥选项无效")
         if clear:
             card["apiKey"] = ""
-        elif not card.get("apiKey"):
-            card["apiKey"] = originals.get(card.get("id"), {}).get("apiKey", "")
         card = validate_card(card)
+        old = originals.get(card["id"])
+        if old and not clear and not card["apiKey"] and same_origin(old["url"], card["url"]):
+            card["apiKey"] = old["apiKey"]
         # Older versions allowed incomplete drafts. Preserve unchanged old cards
         # so they can be repaired or deleted individually, but never add/edit one.
         if complete and card != originals.get(card["id"]):

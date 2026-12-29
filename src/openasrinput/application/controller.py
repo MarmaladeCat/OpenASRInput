@@ -58,9 +58,11 @@ class Controller:
         self.recording_started_at: float | None = None
         self.recording_limit = RECORDING_LIMIT_SECONDS
         self.preview_phase = "unknown"
+        self.presentation = "panel"
         self.error = ""
         self.waveform = Waveform()
         self.cursor_revision = 0
+        self.cursor_cleared = False
         self.last_frame: CursorFrame | None = None
         self.notice_shown = False
         self.last_presented_at = float("-inf")
@@ -91,7 +93,12 @@ class Controller:
     def toggle(self, reason="shortcut", *, command=False):
         self.trace(reason)
         if self.state in {"idle", "paused", "failed"}:
-            lease = self.bridge.begin_context()
+            try:
+                lease = self.bridge.begin_context()
+            except (RuntimeError, OSError) as error:
+                self.error = str(error)
+                self.stop_reason = "target-unavailable"
+                return
             if lease is None:
                 self.error = "请先聚焦可编辑输入框，并结束当前输入法的候选"
                 self.stop_reason = "target-unavailable"
@@ -99,6 +106,7 @@ class Controller:
             self.lease = lease
             self.waveform.reset()
             self.cursor_revision = 0
+            self.cursor_cleared = False
             self.last_frame = None
             self.last_presented_at = float("-inf")
             self.stop_reason = ""
@@ -112,6 +120,7 @@ class Controller:
             self.recording_started_at = None
             self.recording_limit = RECORDING_LIMIT_SECONDS
             self.preview_phase = "unknown"
+            self.presentation = "panel"
             self.state = "connecting"
             self.mode = "dictation"
             self.selected_text = ""
@@ -356,7 +365,10 @@ class Controller:
         else:
             preview = dictation_text(preview, self.dictation_tail)
         frame = CursorFrame(
-            "edit-" + self.state if self.mode == "edit" else self.state, preview, self.waveform.bars
+            "edit-" + self.state if self.mode == "edit" else self.state,
+            preview,
+            self.waveform.bars,
+            "panel" if self.mode == "edit" else self.presentation,
         )
         if frame == self.last_frame and self.clock() - self.last_presented_at < 0.25:
             return
@@ -387,6 +399,9 @@ class Controller:
                 pass  # Lost host connection cannot be turned into a text commit.
 
     def _clear_cursor(self):
+        if self.cursor_cleared:
+            return
+        self.cursor_cleared = True
         try:
             self.bridge.clear_cursor(self.lease)
         except Exception:

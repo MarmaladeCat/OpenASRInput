@@ -103,6 +103,22 @@ void testSink(fcitx::Instance &instance, TestContext &ic) {
     bridge.clear(lease);
     require(ic.inputPanel().empty(), "voice panel not released");
 
+    for (const std::string mode : {"panel", "inline", "both"}) {
+        auto current = bridge.begin(&ic);
+        require(bridge.show(current, 1, "草稿", "▂▆", "listening", mode) == "accepted",
+                "presentation mode rejected");
+        bridge.restoreAfterReset(&ic);
+        require(ic.inputPanel().clientPreedit().toString() == (mode == "panel" ? "" : "草稿"),
+                "wrong client preview after reset");
+        const auto panel = ic.inputPanel().auxUp().toString();
+        require((panel.find('\n') == std::string::npos) == (mode == "inline"),
+                "field-only recording retained an empty preview row");
+        require(panel.find("▂▆") != std::string::npos &&
+                    (panel.find("草稿") != std::string::npos) == (mode != "inline"),
+                "wrong panel preview");
+        bridge.clear(current);
+    }
+
     auto second = bridge.begin(&ic);
     require(second != lease, "lease reused");
     bridge.show(second, 1, "失焦前预览", "▁▃▆", "listening");

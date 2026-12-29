@@ -32,14 +32,14 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
                 host.origins = {str(server.make_url("/")).rstrip("/")}
                 url = server.make_url("/_settings/login")
                 headers = {"X-Settings-Launch": host.key}
-                data = {"setup": True, "password": password, "confirmPassword": password}
+                data = {"setup": True, "password": password, "confirmPassword": password, "remember": True}
                 self.assertEqual((await self.client.post(url, json=data)).status, 403)
                 if not remote:
                     self.assertEqual((await self.client.post(url, headers=headers, json=data)).status, 200)
                     self.assertNotIn(password, settings.auth.path.read_text())
-                saved = await self.client.post(url, headers=headers, json={"remembered": True})
+                saved = await self.client.post(url, headers=headers, json={"remembered": True, "remember": True})
                 self.assertEqual(saved.status, 401 if remote else 200)
-                response = await self.client.post(url, headers=headers, json={"password": password})
+                response = await self.client.post(url, headers=headers, json={"password": password, "remember": True})
                 self.assertEqual(response.status, 200)
                 session = (await response.json())["token"]
                 self.assertNotEqual(session, host.key)
@@ -47,6 +47,28 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await self.client.get(config, headers=headers)).status, 401)
                 auth = {"Authorization": "Bearer " + session}
                 self.assertEqual((await self.client.get(config, headers=auth)).status, 200)
+
+    async def test_remember_requires_opt_in_and_can_be_cleared_on_sign_in(self):
+        from openasrinput.settings_host import SettingsHost
+
+        host = SettingsHost("Input", False)
+        settings = SettingsServer(self.store, host=host)
+        async with TestServer(settings.app()) as server:
+            headers = {"X-Settings-Launch": host.key}
+            password = "temporary-settings-password"
+
+            async def login(**data):
+                response = await self.client.post(
+                    server.make_url("/_settings/login"), headers=headers, json=data
+                )
+                return response.status
+
+            self.assertEqual(await login(setup=True, password=password, confirmPassword=password), 200)
+            self.assertEqual(await login(remembered=True), 401)
+            self.assertEqual(await login(password=password, remember=True), 200)
+            self.assertEqual(await login(password=password + "wrong", remember=False), 401)
+            self.assertEqual(await login(remembered=True, remember=False), 200)
+            self.assertEqual(await login(remembered=True), 401)
 
     async def test_occupied_port_fails_without_fallback_or_ready_record(self):
         ready = Path(self.directory.name) / "ready.json"
@@ -255,7 +277,8 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
             value = await response.json()
             self.assertEqual(
                 [item["id"] for item in value["themes"]],
-                ["github", "material", "nord", "rose-pine"],
+                ["github", "material", "nord", "rose-pine", "evergreen", "localasr-blue",
+                 "rice-paper", "tidal-ink", "bamboo", "wisteria"],
             )
 
     async def test_hotwords_use_saved_credentials_and_reject_connection_changes(self):
@@ -305,7 +328,8 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
             async with self.client.get(self.server.make_url("/api/portal/hotwords")) as response:
                 self.assertEqual(response.status, 200)
                 listing = await response.json()
-            self.assertEqual(listing["configRevision"], saved["revision"])
+            self.assertNotEqual(listing["configRevision"], saved["revision"])
+            saved = self.store.save({"overlay": {"width": 720}}, saved["revision"])
             self.assertNotIn("personal-key", json.dumps(listing))
             async with self.client.patch(
                 self.server.make_url("/api/portal/hotwords"),
@@ -320,7 +344,7 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
             async with self.client.patch(
                 self.server.make_url("/api/portal/hotwords"),
                 json={
-                    "configRevision": saved["revision"],
+                    "configRevision": listing["configRevision"],
                     "revision": 1,
                     "settings": {"autoLearn": False},
                 },
@@ -344,6 +368,12 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status, 200)
             self.assertEqual(calls[-2][:2], ("DELETE", "/v1/hotwords/statistics"))
             self.assertEqual(self.store.read()[1], saved["revision"])
+            self.store.save({"portal": {"apiKey": "different-test-key"}}, saved["revision"])
+            async with self.client.patch(
+                self.server.make_url("/api/portal/hotwords"),
+                json={"configRevision": listing["configRevision"], "revision": 1, "settings": {}},
+            ) as response:
+                self.assertEqual(response.status, 409)
 
     async def test_hotwords_explain_unsupported_portal_and_require_saved_connection(self):
         async with self.client.get(self.server.make_url("/api/portal/hotwords")) as response:
@@ -387,7 +417,7 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
         app = web.Application()
         app.router.add_get("/v1/{path:.*}", provider)
         async with TestServer(app) as remote:
-            saved = self.store.save(
+            self.store.save(
                 {
                     "portal": {
                         "url": str(remote.make_url("/")).rstrip("/"),
@@ -403,7 +433,7 @@ class SettingsServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status, 200)
                 body = await response.json()
             self.assertEqual(body["words"][0]["text"], "Python")
-            self.assertEqual(body["configRevision"], saved["revision"])
+            self.assertTrue(body["configRevision"])
             self.assertEqual(calls, [("GET", "/v1/hotwords/dictionaries/snapshot-id", "bailian")])
 
     async def new_page(self):

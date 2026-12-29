@@ -21,6 +21,7 @@ internal sealed class Host : Forms.Form
     private ScreenBuffer screenBuffer = new();
     private int confirmedCharacters, abandonedPreviewCharacters;
     private string screenMode = "ready";
+    private int panelPreviewCharacters;
     private readonly AutomationFocusChangedEventHandler focusHandler;
     private Target? target;
     private Target? observed;
@@ -51,7 +52,7 @@ internal sealed class Host : Forms.Form
     internal Host()
     {
         ShowInTaskbar = false;
-        Text = "OpenASRInput 语音输入";
+        Text = Program.Chinese ? "OpenASRInput 语音输入" : "OpenASRInput Voice Input";
         CreateHandle();
         shiftSpace = Native.RegisterHotKey(Handle, 1, 0x4000 | 4, 0x20);
         shiftSpaceError = shiftSpace ? 0 : Marshal.GetLastWin32Error();
@@ -61,10 +62,17 @@ internal sealed class Host : Forms.Form
         keyboardHook = Native.SetWindowsHookExW(13, keyboardCallback, Native.GetModuleHandleW(null), 0);
         keyboardHookError = keyboardHook != 0 ? 0 : Marshal.GetLastWin32Error();
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("设置页面-本地", null, (_, _) => Program.Send("0\tEVENT\tsettings"));
-        menu.Items.Add("设置页面-远程", null, (_, _) => Program.Send("0\tEVENT\tsettings-remote"));
-        menu.Items.Add("取消本轮语音", null, (_, _) => { Clear(); Program.Send("0\tEVENT\tcancel"); });
-        menu.Items.Add("退出", null, (_, _) => Program.Send("0\tEVENT\tquit"));
+        void LocalSettings(object? sender, EventArgs args)
+        {
+            // The tray owns this user gesture, but the resident launcher owns the WebView.
+            if (uint.TryParse(Environment.GetEnvironmentVariable("OPENASRINPUT_LAUNCHER_PID"), out uint pid) && pid > 0)
+                Native.AllowSetForegroundWindow(pid);
+            BeginInvoke(new Action(() => Program.Send("0\tEVENT\tsettings")));
+        }
+        menu.Items.Add(Program.Chinese ? "设置页面-本地" : "Local settings", null, LocalSettings);
+        menu.Items.Add(Program.Chinese ? "设置页面-远程" : "Remote settings", null, (_, _) => Program.Send("0\tEVENT\tsettings-remote"));
+        menu.Items.Add(Program.Chinese ? "取消本轮语音" : "Cancel dictation", null, (_, _) => { Clear(); Program.Send("0\tEVENT\tcancel"); });
+        menu.Items.Add(Program.Chinese ? "退出" : "Exit", null, (_, _) => Program.Send("0\tEVENT\tquit"));
         tray = new Forms.NotifyIcon
         {
             Icon = Branding.LoadIcon(),
@@ -72,14 +80,16 @@ internal sealed class Host : Forms.Form
             Text = "OpenASRInput · Shift+Space / Alt+X",
             ContextMenuStrip = menu
         };
-        tray.DoubleClick += (_, _) => Program.Send("0\tEVENT\tsettings");
+        tray.DoubleClick += LocalSettings;
         focusHandler = (sender, _) =>
         {
+            // A cross-process provider call can outlive the round it came
+            // from. Take the epoch before accessing any event properties.
+            int epoch = Volatile.Read(ref focusEpoch);
             try
             {
                 string identity = sender is AutomationElement element ? string.Join(".", element.GetRuntimeId()) : "";
-                int eventProcess = sender is AutomationElement source ? source.Current.ProcessId : 0;
-                int epoch = Volatile.Read(ref focusEpoch);
+                int eventProcess = sender is AutomationElement source ? source.Cached.ProcessId : 0;
                 BeginInvoke(() =>
                 {
                     lastFocusEvent = identity;
@@ -103,7 +113,10 @@ internal sealed class Host : Forms.Form
             }
             catch { /* The next foreground/target poll revalidates it. */ }
         };
-        Automation.AddAutomationFocusChangedEventHandler(focusHandler);
+        var focusEvents = new CacheRequest();
+        focusEvents.Add(AutomationElement.ProcessIdProperty);
+        using (focusEvents.Activate())
+            Automation.AddAutomationFocusChangedEventHandler(focusHandler);
         timer.Tick += (_, _) =>
         {
             var bound = target;
@@ -162,7 +175,11 @@ internal sealed class Host : Forms.Form
     {
         if (fresh || (geometry && !observedGeometry) || Environment.TickCount64 - observedAt >= 60)
         {
-            observed = Target.Read(geometry);
+            // The tray and overlay own windows on this STA. Asking UIA for
+            // desktop focus here can stall on a provider callback for five
+            // seconds. Read the whole snapshot on a windowless MTA worker;
+            // keep the lease, write ordering and panel on this thread.
+            observed = Task.Run(() => Target.Read(geometry)).GetAwaiter().GetResult();
             observedAt = Environment.TickCount64;
             observedGeometry = geometry;
         }
@@ -216,6 +233,7 @@ internal sealed class Host : Forms.Form
         selectedText = "";
         lease = "";
         revision = 0;
+        panelPreviewCharacters = 0;
         panel.Hide();
     }
     private static string Decode(string value) => Utf8.GetString(Convert.FromHexString(value));
@@ -257,6 +275,7 @@ internal sealed class Host : Forms.Form
                         commitCount = commits.Count,
                         pendingCommitCount = pending.Count,
                         panelBufferCharacters = screenBuffer.PanelText.Length,
+                        panelPreviewCharacters,
                         screenBufferCharacters = screenBuffer.Text.Length,
                         confirmedCharacters,
                         abandonedPreviewCharacters,
@@ -323,7 +342,8 @@ internal sealed class Host : Forms.Form
                     noticeTimer.Stop();
                     if (keyboardHook == 0)
                     {
-                        panel.Present(null, "无法启用 Enter / Esc 操作，请重启语音输入。", "", "needs-config");
+                        panel.Present(null, Program.Chinese ? "无法启用 Enter / Esc 操作，请重启语音输入。"
+                            : "Enter and Esc are unavailable. Restart voice input.", "", "needs-config");
                         noticeTimer.Start();
                         result = "unavailable";
                         break;
@@ -331,7 +351,8 @@ internal sealed class Host : Forms.Form
                     var next = Observe(true);
                     if (next == null || Native.Composing(next.Focus))
                     {
-                        panel.Present(null, "请聚焦可编辑输入框，并结束当前输入法候选。", "", "needs-config");
+                        panel.Present(null, Program.Chinese ? "请聚焦可编辑输入框，并结束当前输入法候选。"
+                            : "Focus an editable field and finish the current composition first.", "", "needs-config");
                         noticeTimer.Start();
                         result = "unavailable";
                         break;
@@ -395,7 +416,10 @@ internal sealed class Host : Forms.Form
                     result = f.Length == 3 && f[2] == lease && Valid(true) ? "true" : "false";
                     break;
                 case "SHOW":
-                    if (f.Length != 7)
+                    if (f.Length != 7 && f.Length != 8)
+                        throw new ArgumentException();
+                    string presentation = f.Length == 7 ? "legacy" : f[7];
+                    if (presentation is not ("legacy" or "inline" or "both" or "panel"))
                         throw new ArgumentException();
                     if (f[2] != lease || !Valid())
                     {
@@ -408,28 +432,34 @@ internal sealed class Host : Forms.Form
                         revision = incoming;
                         string preview = Decode(f[4]), state = Decode(f[6]);
                         bool dictation = state is "connecting" or "listening" or "pausing";
-                        string displayed = preview;
-                        if (dictation && screenBuffer.FinalId.Length == 0 && pending.Count == 0 &&
+                        bool inlineOnly = dictation && presentation == "inline";
+                        string displayed = inlineOnly ? "" : preview;
+                        if (dictation && presentation == "panel")
+                            screenMode = "panel-only";
+                        else if (dictation && screenBuffer.FinalId.Length == 0 && pending.Count == 0 &&
                             !Native.ModifiersHeld() && !Native.Composing(target!.Focus))
                         {
                             var previewTarget = target!;
                             string shown = screenBuffer.Update(previewTarget, preview,
-                                () => previewTarget.Same(target) && previewTarget.InsertionFocusCurrent());
+                                () => previewTarget.Same(target) && previewTarget.InsertionFocusCurrent(),
+                                allowCaret: presentation is "inline" or "both");
                             screenMode = shown == "unsupported" ? "panel-only" : "owned-range";
                             if (shown is "unknown" or "stale")
                             {
                                 result = shown;
                                 break;
                             }
-                            if (shown != "unsupported")
+                            if (presentation == "legacy" && shown != "unsupported")
                                 displayed = screenBuffer.PanelText;
                         }
-                        else if (screenBuffer.FinalId.Length != 0)
+                        else if (presentation == "legacy" && screenBuffer.FinalId.Length != 0)
                             displayed = screenBuffer.PanelText;
-                        panel.BufferStatus = dictation
+                        panelPreviewCharacters = displayed.Length;
+                        panel.BufferStatus = !dictation || presentation != "legacy" ? "" : Program.Chinese
                             ? $"待上屏 {displayed.Length} · 待确认 {screenBuffer.Text.Length} · 已确认 {confirmedCharacters}"
-                            : "";
-                        panel.Present(Observe(), displayed, Decode(f[5]), state);
+                            : $"Pending {displayed.Length} · Unconfirmed {screenBuffer.Text.Length} · Confirmed {confirmedCharacters}";
+                        panel.Present(Observe(), displayed, Decode(f[5]), state, inlineOnly,
+                            inlineOnly && screenMode == "panel-only");
                     }
                     result = "accepted";
                     break;
@@ -504,7 +534,7 @@ internal sealed class Host : Forms.Form
                     bool nativeEdit = TextInsertion.NativeEdit(destination) || OfficeInsertion.Supports(destination);
                     string normalized = progress?.Normalized ?? TextInsertion.Normalize(text);
                     int offset = progress?.Offset ?? 0;
-                    int length = nativeEdit ? normalized.Length : Math.Min(16, normalized.Length - offset);
+                    int length = nativeEdit ? normalized.Length : Math.Min(TextInsertion.BatchSize, normalized.Length - offset);
                     if (!nativeEdit && offset + length < normalized.Length && length > 0 &&
                         char.IsHighSurrogate(normalized[offset + length - 1]))
                         length--;
@@ -553,7 +583,9 @@ internal sealed class Host : Forms.Form
                         commits[f[3]] = (f[2], text, result); // Never replay an ambiguous batch.
                     }
                     if (result == "unknown")
-                        panel.Present(Observe() ?? target, "暂无法确认文字是否已输入，请检查输入框。结果不会自动重复提交。", "", "needs-config");
+                        panel.Present(Observe() ?? target, Program.Chinese
+                            ? "暂无法确认文字是否已输入，请检查输入框。结果不会自动重复提交。"
+                            : "Check the input field. Insertion could not be confirmed and will not be retried.", "", "needs-config");
                     break;
                 case "CLEAR":
                     if (f.Length != 3)

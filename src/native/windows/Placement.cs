@@ -4,13 +4,14 @@ namespace OpenASRInput;
 
 public static class Placement
 {
-    public static (int Width, int Height, double Scale) Fit(Rectangle area, int logicalWidth, double requestedScale)
+    public static (int Width, int Height, double Scale) Fit(Rectangle area, int logicalWidth, double requestedScale, bool slim = false)
     {
         int margin = Math.Min(12, Math.Max(0, (Math.Min(area.Width, area.Height) - 1) / 4));
         int availableWidth = Math.Max(1, area.Width - margin * 2);
         int availableHeight = Math.Max(1, area.Height - margin * 2);
-        double scale = Math.Min(requestedScale, Math.Min(availableWidth / 320.0, availableHeight / 156.0));
-        return (Math.Max(1, (int)Math.Min(logicalWidth * scale, availableWidth)), Math.Max(1, (int)(156 * scale)), scale);
+        double height = slim ? 96 : 156;
+        double scale = Math.Min(requestedScale, Math.Min(availableWidth / 320.0, availableHeight / height));
+        return (Math.Max(1, (int)Math.Min(logicalWidth * scale, availableWidth)), Math.Max(1, (int)(height * scale)), scale);
     }
 
     public static Rectangle Position(Rectangle area, Rectangle caret, int width, int height,

@@ -6,8 +6,8 @@ let browser;
 
 exports.signIn = async page => {
   await page.waitForSelector('#settings-login[open]');
+  await page.fill('#settings-password', 'disposable-ui-test');
   if (await page.isVisible('#settings-confirm')) {
-    await page.fill('#settings-password', 'disposable-ui-test');
     await page.fill('#settings-confirm', 'disposable-ui-test');
   }
   await page.click('#sign-in');
@@ -20,7 +20,8 @@ exports.page = async (width = 800, height = 600) => {
     executablePath: fs.existsSync(chrome) ? chrome : undefined,
     ignoreDefaultArgs: ['--hide-scrollbars']
   });
-  const page = await browser.newPage({ viewport: { width, height } });
+  const context = await browser.newContext({ viewport: { width, height } });
+  const page = await context.newPage();
   page.on('dialog', dialog => dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss());
   // Geometry tests assert the CSS viewport at each simulated zoom level.
   let scale = 1;

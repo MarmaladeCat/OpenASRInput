@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import webbrowser
 from pathlib import Path
@@ -280,6 +281,18 @@ class PackageDesktop:
                 "org.fcitx.Fcitx.Controller1.Restart",
                 check=False,
             )
+
+
+def activate_for_settings():
+    """The application shortcut must not restart an already active input method."""
+    try:
+        app = PackageDesktop()
+        status = app.run("systemctl", "--user", "is-active", "openasrinput.service", check=False)
+        if status.stdout.strip() not in ("active", "activating", "reloading"):
+            app.start()
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        # Still let the user configure the framework when activation is unavailable.
+        print(f"OpenASRInput: {error}", file=sys.stderr)
 
 
 def dispatch(action):

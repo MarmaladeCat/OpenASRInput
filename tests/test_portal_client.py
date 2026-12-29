@@ -132,6 +132,14 @@ class PortalFixture:
                     if self.end_mode == "stall":
                         continue
                     seq, revision = 2, 1
+                    if self.end_mode == "burst":
+                        for revision in range(1, 65):
+                            await socket.send_json({
+                                "type": "transcript.partial", "sessionId": sid, "seq": seq,
+                                "utteranceId": f"{sid}:1", "revision": revision, "text": "字" * revision,
+                            })
+                            seq += 1
+                        revision += 1
                     if self.end_mode == "stale-revision":
                         for rev, text in ((2, "新预览"), (1, "旧预览")):
                             await socket.send_json(

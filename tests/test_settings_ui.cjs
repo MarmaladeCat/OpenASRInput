@@ -61,7 +61,7 @@ async function run() {
     revision: 0,
     settings: {
       enabled: false,
-      autoLearn: false,
+      autoLearn: true,
       windowDays: 30,
       minFrequency: 3,
       maxWords: 100,
@@ -226,6 +226,14 @@ async function run() {
       rendererErrors.push(message.text());
   });
   await window.goto(settings.settingsUrl);
+  await window.waitForSelector('#remember-password');
+  assert.equal(await window.isChecked('#remember-password'), false);
+  await window.focus('#settings-password');
+  await window.dispatchEvent('#settings-password', 'keydown', {modifierCapsLock: true});
+  assert.match(await js('document.querySelector("#sign-in").previousElementSibling.textContent'), /大写锁定|Caps Lock/);
+  await window.dispatchEvent('#settings-password', 'keyup', {modifierCapsLock: false});
+  assert.equal(await js('document.querySelector("#settings-login small[role=status]")'), null);
+  await window.check('#remember-password');
   await require('./browser.cjs').signIn(window);
   await require('./language_ui.cjs').language(window, 'zh-CN');
   await wait('document.getElementById("feedback").textContent === "设置已载入。"');
@@ -234,11 +242,14 @@ async function run() {
   await wait('document.getElementById("feedback").textContent === "已重新载入保存的设置。"');
   assert.deepEqual(calls, []);
   assert.equal(fs.existsSync(config), false);
-  assert.equal(await js('document.querySelectorAll("#settings-nav [role=tab]").length'), 7);
+  assert.equal(await js('document.querySelectorAll("#settings-nav [role=tab]").length'), 9);
   assert.equal(await js('document.getElementById("theme").value'), 'material');
   assert.equal(await js('document.getElementById("scale").value'), '1');
   assert.equal(await js('document.getElementById("settings-timeout").value'), '20');
   await screenshot('settings-appearance.png');
+  await require('./themes.cjs').importPalettes(window);
+  await window.click('#open-panel');
+  assert.equal(await window.isVisible('#voice-preview'), false);
   await field('theme', 'nord');
   await field('color-mode', 'dark');
   await field('scale', '1.25');
@@ -283,8 +294,10 @@ async function run() {
   await screenshot('settings-appearance-dark.png');
 
   await js('document.getElementById("tab-portal").click()');
-  await field('portal-url', 'http://127.0.0.1:' + portal.address().port);
-  await field('portal-key', 'test-secret');
+  assert.equal(await window.locator('#portal-url').count(), 0);
+  await cardField('#portal-card-new', 'name', 'Local');
+  await cardField('#portal-card-new', 'url', 'http://127.0.0.1:' + portal.address().port);
+  await cardField('#portal-card-new', 'apiKey', 'test-secret');
   await js('document.getElementById("tab-text-edit").click()');
   assert.equal(await js('document.getElementById("page-portal").hidden'), true);
   assert.equal(await js('document.getElementById("page-text-edit").hidden'), false);
@@ -330,31 +343,53 @@ async function run() {
   await js('document.getElementById("tab-portal").click()');
   assert.equal(await js('document.getElementById("page-text-edit").hidden'), true);
   assert.equal(await js('document.querySelector("#model-card-list [name=apiKey]").value'), '');
-  await js('document.getElementById("portal-test").click()');
-  await wait('document.getElementById("profile-list").children.length === 6');
+  await clickCard('#portal-card-new', 'test');
+  await wait('document.querySelector("#portal-card-new .profile-list").children.length === 6');
   assert.equal(await js('document.getElementById("profile-id")'), null);
   assert.match(
-    await js('document.querySelector("#profile-list .profile-card").textContent'),
+    await js('document.querySelector("#portal-card-new .profile-card").textContent'),
     /当前默认：本地低延迟/
   );
   assert.equal(JSON.parse(fs.readFileSync(config)).portal.apiKey, '');
   assert.deepEqual(calls, ['/v1/capabilities', '/v1/profiles']);
-  const profilesText = await js('document.getElementById("profile-list").textContent');
+  const profilesText = await js('document.querySelector("#portal-card-new .profile-list").textContent');
   for (const text of ['预览时机未知', '录音中预览', '停止后识别', '停止后逐步出字'])
     assert.ok(profilesText.includes(text), text);
   assert.ok(profilesText.includes('120'));
   assert.ok(profilesText.includes('DeepSeek'));
   await require('./language_ui.cjs').language(window, 'en');
-  assert.ok(await js('document.getElementById("profile-list").textContent.includes("Preview timing unknown")'));
-  assert.ok(await js('document.getElementById("profile-list").textContent.includes("Incremental text after stopping")'));
-  assert.ok(await js('document.getElementById("profile-list").textContent.includes("Recording limit: 120 s")'));
+  const english = await window.textContent('#portal-card-new .profile-list');
+  assert.ok(english.includes("Preview timing unknown"));
+  assert.ok(english.includes("Incremental text after stopping"));
+  assert.ok(english.includes("Recording limit: 120 s"));
   await require('./language_ui.cjs').language(window, 'zh-CN');
-  await js('document.querySelectorAll("#profile-list .profile-card button")[2].click()');
-  await js('document.getElementById("save").click()');
-  await wait(
-    'document.getElementById("portal-key").value === "" && document.getElementById("dirty-indicator").hidden && !document.getElementById("save").disabled'
-  );
+  await js('document.querySelectorAll("#portal-card-new .profile-card button")[2].click()');
+  await clickCard('#portal-card-new', 'save');
+  await wait('!!document.querySelector("#portal-card-list .portal-card.selected")');
+  await window.click('#tab-panel');
+  assert.equal(await window.inputValue('#voice-presentation'), 'panel');
+  for (const mode of ['inline', 'both', 'panel']) {
+    await window.selectOption('#voice-presentation', mode);
+    await window.click('#show-preview');
+    assert.ok(await window.isVisible('#voice-preview'));
+    assert.equal(await window.isVisible('#preview-sample'), mode !== 'inline');
+    if (mode === 'inline') {
+      await window.waitForTimeout(1600);
+      await window.selectOption('#scale', '1.1');
+      await window.waitForTimeout(1700);
+      assert.ok(await window.isVisible('#voice-preview'), 'a scale change restarts the preview');
+      await window.waitForSelector('#preview-stage', { state: 'hidden', timeout: 1800 });
+    }
+    await window.click('#save');
+    await wait('document.getElementById("dirty-indicator").hidden && !document.getElementById("save").disabled');
+    assert.equal(JSON.parse(fs.readFileSync(config)).input.presentation, mode);
+    assert.equal(await window.inputValue('#voice-presentation'), mode);
+    assert.equal(await js('document.getElementById("preview-word-count").hidden'), mode === 'inline');
+    assert.equal(await js('document.querySelector(".voice-buffer").hidden'), mode === 'inline');
+  }
   await js('document.getElementById("tab-input").click()');
+  assert.equal(await window.locator('#page-input .shortcut-list').count(), 0);
+  assert.equal(await window.locator('#page-shortcuts .shortcut-list').count(), 1);
   for (const framework of ['ibus', 'fcitx4', 'fcitx5', 'auto']) {
     await field('input-framework', framework);
     await js('document.getElementById("save").click()');
@@ -528,7 +563,8 @@ async function run() {
     'document.getElementById("hotwords-enabled").checked=true;document.getElementById("hotwords-form").requestSubmit()'
   );
   await wait('document.getElementById("feedback").textContent.includes("热词设置已保存")');
-  assert.equal(vocabulary.settings.autoLearn, false);
+  assert.equal(vocabulary.settings.autoLearn, true);
+  assert.equal(vocabulary.settings.maxWords, 100);
   assert.deepEqual(vocabulary.settings.manualTerms, [{ text: '麒麟', weight: 4 }]);
   assert.match(await js('document.getElementById("hotwords-selection").textContent'), /选用 1 个/);
   assert.equal(JSON.parse(fs.readFileSync(config)).hotwords, undefined);
@@ -541,18 +577,15 @@ async function run() {
   await screenshot('settings-hotwords.png');
   await js('document.getElementById("tab-portal").click()');
 
-  await js(
-    'document.querySelector("#profile-list .profile-card button").click();document.getElementById("save").click()'
-  );
-  await wait(
-    'document.getElementById("dirty-indicator").hidden && !document.getElementById("save").disabled'
-  );
+  await js('document.querySelector("#portal-card-list .profile-card button").click()');
+  await clickCard('#portal-card-list', 'save');
+  await wait('!document.querySelector("#portal-card-list [data-action=save]").disabled');
   assert.equal(JSON.parse(fs.readFileSync(config)).portal.profileId, '');
   await js('document.getElementById("reload").click()');
   await wait('document.getElementById("feedback").textContent === "已重新载入保存的设置。"');
   assert.equal(
     await js(
-      'document.querySelector("#profile-list .profile-card button").getAttribute("aria-pressed")'
+      'document.querySelector("#portal-card-list .profile-card button").getAttribute("aria-pressed")'
     ),
     'true'
   );
@@ -561,7 +594,7 @@ async function run() {
     'document.getElementById("tab-appearance").click();document.getElementById("tab-appearance").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}))'
   );
   assert.equal(
-    await js('document.getElementById("tab-audio").getAttribute("aria-selected")'),
+    await js('document.getElementById("tab-panel").getAttribute("aria-selected")'),
     'true'
   );
   await field('gain', '1.7');
@@ -572,11 +605,10 @@ async function run() {
   assert.equal(JSON.parse(fs.readFileSync(config)).audio.gain, 1.7);
   assert.equal(JSON.parse(fs.readFileSync(config)).portal.apiKey, 'test-secret');
   await js(
-    'document.getElementById("tab-portal").click();document.getElementById("clear-key").click();document.getElementById("save").click()'
+    'document.getElementById("tab-portal").click();document.querySelector("#portal-card-list [name=clearApiKey]").click()'
   );
-  await wait(
-    'document.getElementById("dirty-indicator").hidden && !document.getElementById("save").disabled && document.getElementById("portal-key").placeholder === "填写 Portal 接入 Key"'
-  );
+  await clickCard('#portal-card-list', 'save');
+  await wait('document.querySelector("#portal-card-list [name=apiKey]").required');
   assert.equal(JSON.parse(fs.readFileSync(config)).portal.apiKey, '');
   assert.deepEqual(rendererErrors, []);
   await js('document.getElementById("tab-appearance").click()');
@@ -615,7 +647,10 @@ async function run() {
   const reopened = new URL(settings.settingsUrl);
   reopened.searchParams.set('launch', 'reopen-settings-test');
   await window.goto(reopened.href);
-  await require('./browser.cjs').signIn(window);
+  await window.waitForSelector('#remember-password');
+  assert.equal(await window.isChecked('#remember-password'), true);
+  await window.uncheck('#remember-password');
+  await window.click('#sign-in');
   await wait('document.getElementById("feedback")?.textContent === "设置已载入。"');
   assert.equal(await js('document.getElementById("settings-timeout").value'), '1');
   assert.notDeepEqual(await sessionInfo(), beforeReload);
@@ -623,13 +658,19 @@ async function run() {
   await field('settings-timeout', '0');
   await js('document.getElementById("save").click()');
   await wait('document.getElementById("dirty-indicator").hidden && !document.getElementById("save").disabled');
-  await field('portal-url', 'http://127.0.0.1:19876');
+  await cardField('#portal-card-new', 'url', 'http://127.0.0.1:19876');
   await js('document.getElementById("tab-runtime").click(); document.getElementById("settings-home").click()');
   assert.equal(await js('document.getElementById("page-appearance").hidden'), false);
-  assert.equal(await js('document.getElementById("portal-url").value'), 'http://127.0.0.1:19876');
-  assert.equal(await js('document.getElementById("dirty-indicator").hidden'), false);
+  assert.equal(await window.inputValue('#portal-card-new [name=url]'), 'http://127.0.0.1:19876');
+  assert.match(await window.textContent('#portal-card-new [data-role=result]'), /已修改/);
   await require('./settings_layout.cjs').verifyLayout(window);
   assert.deepEqual(rendererErrors, []);
+  await window.evaluate(() => { window.close = () => { window.closedAt = performance.now(); }; });
+  await window.click('#exit-settings');
+  await window.waitForSelector('#settings-closed');
+  const start = await window.evaluate(() => performance.now());
+  await window.waitForFunction(() => window.closedAt);
+  assert.ok(await window.evaluate(t => window.closedAt - t >= 1750, start));
   console.log(
     'PASS settings UI: navigation, themes, save/reload, Portal profiles, secrets, audio, hotwords; session default/zero/change/reload/expiry/reopen'
   );

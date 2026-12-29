@@ -5,6 +5,7 @@ namespace OpenASRInput;
 
 internal static class Native
 {
+    [DllImport("user32.dll")] internal static extern bool AllowSetForegroundWindow(uint pid);
     [StructLayout(LayoutKind.Sequential)]
     internal struct Rect
     {

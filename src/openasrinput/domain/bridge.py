@@ -17,6 +17,7 @@ class CursorFrame:
     state: str
     text: str
     waveform: str
+    presentation: str | None = None  # Absent on legacy bridge requests.
 
 
 class Bridge(Protocol):

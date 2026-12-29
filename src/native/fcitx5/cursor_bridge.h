@@ -27,7 +27,8 @@ class CursorBridge {
     bool selectionValid() const;
     bool editing() const { return editing_; }
     std::string show(const std::string &lease, uint64_t revision, const std::string &text,
-                     const std::string &wave, const std::string &state);
+                     const std::string &wave, const std::string &state,
+                     const std::string &mode = "both");
     std::string commit(const std::string &lease, const std::string &commitId,
                        const std::string &text);
     void clear(const std::string &lease);
@@ -49,7 +50,8 @@ class CursorBridge {
     };
     std::unique_ptr<VoicePanel> panel_;
     compat::PanelCallback previousPanelCallback_;
-    std::string displayText_, displayWave_, displayState_;
+    std::string displayText_, clientText_, displayWave_, displayState_;
+    bool slim_ = false;
     PreviewBuffer preview_;
     fcitx::TrackableObjectReference<fcitx::InputContext> context_;
     std::string lease_;

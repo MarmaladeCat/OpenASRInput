@@ -30,6 +30,7 @@ class SettingsAuth:
         record = self.read()
         return web.json_response({
             "initialized": record is not None,
+            "local": not self.host.remote,
             "remembered": bool(record and not self.host.remote and record["localUntil"] > time.time()),
         }, headers={"Cache-Control": "no-store"})
 
@@ -40,8 +41,13 @@ class SettingsAuth:
             setup = data.get("setup") is True
             if setup != (record is None):
                 raise web.HTTPConflict(text="请刷新页面 / Reload this page")
+            remember = not self.host.remote and data.get("remember") is True
             if data.get("remembered") is True:
                 if not self.host.remote and record and record["localUntil"] > time.time():
+                    # Unchecking allows this final sign-in without extending the grant.
+                    if not remember:
+                        record["localUntil"] = 0
+                        atomic_json(self.path, record)
                     return
                 raise web.HTTPUnauthorized(text="请使用密码登录 / Enter your password")
             password = data.get("password")
@@ -57,8 +63,10 @@ class SettingsAuth:
                 raise web.HTTPUnauthorized(text="密码错误 / Incorrect password")
             # Local launches require a fresh random proof from this OS user's
             # launcher. No password or reusable browser credential is stored.
-            if not self.host.remote:
+            if remember:
                 record["localUntil"] = time.time() + 30 * 86400
+            elif not self.host.remote:
+                record["localUntil"] = 0
             if setup or not self.host.remote:
                 atomic_json(self.path, record)
 

@@ -45,6 +45,7 @@ class SessionSettings:
     editor: object = None
     highpass_hz: int = 0
     prepare_audio: object = None
+    presentation: str = "panel"
 
 
 def recognition_error(error, profile=None):
@@ -228,6 +229,9 @@ class Daemon:
         settings = None
         try:
             async with self.session_factory() as settings:
+                if generation != self.core.generation:
+                    return
+                self.core.presentation = settings.presentation
                 running = RunningSession(capture=settings.capture_factory(), gain=settings.gain)
                 running.processor = AudioProcessor(settings.gain, settings.highpass_hz)
                 running.wave_processor = AudioProcessor(settings.gain, settings.highpass_hz)
@@ -311,6 +315,11 @@ class Daemon:
                 while not stream.ledger.terminal:
                     event = await stream.receive()
                     self.core.on_event(generation, event)
+                    # Keep every revision in the ledger, but render only the latest
+                    # draft on the next host tick. Never queue a synchronous native
+                    # operation per token in front of a final or cancellation.
+                    if event["type"] == "transcript.partial" and self.core.state != "failed":
+                        continue
                     self.core.drain()
                     await self.effects()
             if (

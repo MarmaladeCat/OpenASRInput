@@ -6,6 +6,7 @@ namespace OpenASRInput;
 
 internal static class TextInsertion
 {
+    internal const int BatchSize = 32;
     internal static string LastMethod = "";
     internal static string LastVerification = "";
     private const uint GetSelection = 0x00b0, ReplaceSelection = 0x00c2;
@@ -80,7 +81,9 @@ internal static class TextInsertion
         if (!current())
             return "stale";
         string normalized = rich ? Normalize(text) : Normalize(text).Replace("\n", "\r\n");
-        if (Replace(target.Focus, ReplaceSelection, 1, normalized, MessageFlags, Timeout, out _) == 0)
+        // A long selection can require substantial synchronous layout and
+        // accessibility work. Allow it to finish within the bridge write budget.
+        if (Replace(target.Focus, ReplaceSelection, 1, normalized, MessageFlags, 1500, out _) == 0)
             return "unknown"; // A timeout can mean the insertion already happened.
         if (!current() || ReadSelection(target.Focus, GetSelection, out uint afterStart, out uint afterEnd,
             MessageFlags, Timeout, out _) == 0)

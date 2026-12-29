@@ -55,6 +55,8 @@ from pathlib import Path
 args=sys.argv[1:]
 with open(os.environ["TEST_COMMANDS"], "a") as log:
     log.write(json.dumps({"args":args,"ldLibraryPath":os.environ.get("LD_LIBRARY_PATH")})+"\n")
+if "is-active" in args:
+    print("active")
 if "enable" in args:
     assert args[-1] == "openasrinput.service" and "openasrinput-settings.service" not in args
 """
@@ -91,6 +93,7 @@ if "enable" in args:
             "OPENASRINPUT_SETTINGS_PORT": str(port),
             "PATH": str(tools) + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
             "BROWSER": "xdg-open",
+            "OPENASR_UI": "browser",
             "TEST_READY": str(ready),
             "TEST_PID": str(pidfile),
             "TEST_BROWSER": str(browser_record),
@@ -133,6 +136,22 @@ if "enable" in args:
         run("start")
         assert not ready.exists() and not browser_record.exists()
         original_config = config.read_bytes()
+        child = subprocess.Popen([launcher], env=env, stdout=subprocess.PIPE, text=True)
+        try:
+            deadline = time.monotonic() + 10
+            while not browser_record.exists() and time.monotonic() < deadline:
+                assert child.poll() is None
+                time.sleep(0.05)
+            address = json.loads(browser_record.read_text())["url"]
+            origin, launch = address.split("/#settings=")
+            assert origin == f"http://127.0.0.1:{port}"
+            with urlopen(Request(origin + "/_settings/exit", data=b"", headers={"X-Settings-Launch": launch})):
+                pass
+            assert child.wait(timeout=5) == 0
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
         for mode in ("--local", "--remote"):
             child = subprocess.Popen([launcher, "settings", mode, "--no-open", "--port", "0", "--ready-file", ready],
                                      env=env, stdout=subprocess.PIPE, text=True)

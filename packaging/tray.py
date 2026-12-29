@@ -5,7 +5,7 @@ import subprocess
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
 
 
 def launch(_item, mode):
@@ -13,7 +13,11 @@ def launch(_item, mode):
 
 
 menu = Gtk.Menu()
-for label, mode in (("设置页面-本地", "--local"), ("设置页面-远程", "--remote")):
+chinese = GLib.get_language_names()[0].startswith("zh")
+for label, mode in (
+    ("设置页面-本地" if chinese else "Local settings", "--local"),
+    ("设置页面-远程" if chinese else "Remote settings", "--remote"),
+):
     item = Gtk.MenuItem(label=label)
     item.connect("activate", launch, mode)
     menu.append(item)

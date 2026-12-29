@@ -1,8 +1,10 @@
 """Independent settings UI for OpenASRInput."""
 
 import asyncio
+import hmac
 import logging
 import secrets
+import sys
 import time
 import webbrowser
 from pathlib import Path
@@ -18,6 +20,7 @@ from ..application.calibration import ACTIVE, Calibration
 from ..desktop_window import open_window
 from ..infrastructure.config import ConfigConflict, ConfigStore, atomic_json
 from ..infrastructure.model_cards import merge_cards, require_complete
+from ..infrastructure.portal_cards import fingerprint as portal_fingerprint
 from ..infrastructure.portal_cards import merge_cards as merge_portal_cards
 from ..infrastructure.portal_cards import validate_card as validate_portal_card
 from ..settings_host import SettingsHost
@@ -35,6 +38,7 @@ class SettingsServer:
         self.auth = SettingsAuth(self.store.path, host) if host else None
         self.clock = clock
         self.token = secrets.token_urlsafe(32)
+        self.connection_secret = secrets.token_bytes(32)
         self.page_sessions = {}
         self.calibration_owner = None
         self.origin = ""
@@ -220,6 +224,7 @@ class SettingsServer:
         app.router.add_get("/{name:personal-hotwords\\.mjs}", self.asset)
         app.router.add_get("/{name:model-cards\\.mjs}", self.asset)
         app.router.add_get("/{name:portal-cards\\.mjs}", self.asset)
+        app.router.add_get("/{name:form-utils\\.mjs}", self.asset)
         app.router.add_get("/{name:audio-calibration\\.mjs}", self.asset)
         app.router.add_get("/{name:settings-session\\.mjs}", self.asset)
         app.router.add_get(
@@ -416,6 +421,9 @@ class SettingsServer:
     async def hotwords(self, request):
         config, revision = self.store.read()
         portal = config["portal"]
+        # An unrelated settings save must not invalidate an open word list.
+        identity = portal["activePortalCardId"] + ":" + portal_fingerprint(portal)
+        connection = hmac.digest(self.connection_secret, identity.encode(), "sha256").hex()
         if not portal["apiKey"]:
             raise ValueError("请先在语音识别中保存 Portal 地址和接入 Key")
         body = None
@@ -423,7 +431,7 @@ class SettingsServer:
             body = await request.json()
             if not isinstance(body, dict):
                 raise ValueError("热词请求必须为 JSON 对象")
-            if body.get("configRevision") != revision:
+            if body.get("configRevision") not in (connection, revision):
                 raise ConfigConflict("Portal 连接配置已更新，请刷新热词后重试")
         async with PortalClient(portal["url"], portal["apiKey"], portal["profileId"]) as client:
             capabilities = await client.capabilities()
@@ -455,7 +463,7 @@ class SettingsServer:
                     else None,
                 )
         return web.json_response(
-            {**result, "configRevision": revision, "dictionarySupport": dictionary_support}
+            {**result, "configRevision": connection, "dictionarySupport": dictionary_support}
         )
 
 
@@ -464,6 +472,11 @@ async def serve(
     mode="local", host=None,
 ):
     host = host or SettingsHost("OpenASRInput", mode == "remote")
+    activation = None
+    if sys.platform == "linux" and open_window and not host.remote and port:
+        activation = await host.claim_desktop(store.path, port)
+        if activation is None:
+            return
     server = SettingsServer(store, host=host)
 
     def ready(info):
@@ -481,5 +494,8 @@ async def serve(
     try:
         await host.run(server.app(), port, "/", display=open_window, ready=ready, announce=announce)
     finally:
+        if activation is not None:
+            activation.close()
+            await activation.wait_closed()
         if ready_file and host.origins:
             Path(ready_file).unlink(missing_ok=True)

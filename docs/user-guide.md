@@ -2,13 +2,15 @@
 
 **English** | [简体中文](user-guide.zh-CN.md)
 
-Version **1.14.0**. This guide covers first installation, daily dictation, selection editing, multiple services, and recovery. See [API](API.md) for integration and [development](development.md) for source builds. Licensed under [GPL v3](../LICENSE). English descriptions below retain key Chinese button labels where useful for locating controls in the current UI.
+Version **1.4.0**. This guide covers first installation, daily dictation, selection editing, multiple services, and recovery. See [API](API.md) for integration and [development](development.md) for source builds. Licensed under [GPL v3](../LICENSE). English descriptions below retain key Chinese button labels where useful for locating controls in the current UI.
 
 ## Opening and closing settings
 
-Right-click the Input tray icon. **设置页面-本地** (`openasrinput settings --local`) opens a desktop window on loopback port 10088. **设置页面-远程** (`openasrinput settings --remote`) listens on all IPv4 interfaces on port 10188. On Linux, the applications menu also provides both entries if your desktop hides tray icons. For a terminal link add `--no-open`; `--port` changes the settings port.
+Open **openasrinput** in Windows Start or Linux Applications to start Input and open local settings. The installed Linux command `openasrinput` does the same. For settings alone, use the tray or `openasrinput settings --local` (loopback port 10088). `openasrinput settings --remote` listens on all IPv4 interfaces on port 10188. For a terminal link add `--no-open`; `--port` changes the settings port.
 
-On first use set a 12–1024 character password for this Input configuration. After a successful local password sign-in, click Sign in with the field empty for up to 30 days. Remote use requires the complete launch link and a password. Choose an address reachable from the other computer and keep the fragment after `#`. Use a trusted network or private tunnel: HTTP is unencrypted. **Exit settings** closes this listener and invalidates its sessions without stopping dictation. Closing the desktop window also stops its listener; for a browser tab use the button.
+On first use set a 12–1024 character password for this Input configuration. Optionally select **Remember password on this computer for 30 days**. This stores a local authorization, not the password. Leave the password field empty and click Sign in next time. Clear the checkbox and sign in to forget it. Remote use requires the complete launch link and a password. Choose an address reachable from the other computer and keep the fragment after `#`. Use a trusted network or private tunnel: HTTP is unencrypted. **Exit settings** closes this listener and invalidates its sessions without stopping dictation. After a two-second confirmation the desktop window closes. A browser may require you to close its tab manually. Opening local settings from the tray restores an existing window.
+
+When the browser detects Caps Lock in a password field, a reminder appears above the sign-in button or beside the relevant key field.
 
 ## 1. Logical architecture
 
@@ -25,6 +27,14 @@ Input records, previews, and commits at the cursor. Portal authenticates, select
 The settings page, recording daemon, and native bridge have separate roles: **opening the page does not prove recording or native text delivery works**. Linux uses the desktop's IBus, Fcitx5, or Fcitx4; Windows uses the bundled native bridge.
 
 ### 1.2 Preview, final text, and cancellation
+
+Choose **Settings → Input panel → Dictation preview**. Save to apply the choice from the next recording.
+
+1. **Input field only**: the first draft appears at the caret and is corrected in place. The compact panel has two rows: waveform/status and shortcut hints.
+2. **Panel and input field**: both show the draft. A correction replaces only the provisional text. Confirmed text stays in the field and leaves the panel.
+3. **Panel only, insert final text (default)**: the field remains untouched until a segment is final.
+
+The recognition service determines whether drafts are available. When the editor cannot safely replace temporary text, Input waits for final text before writing there. Selection-editing instructions always stay in the panel.
 
 Recognition can revise repeatedly. New preedit replaces old preview; stable finals commit once. The panel shows recent text only: Linux's “20-word buffer” limits display, not the complete committed text. Already committed text belongs to the target document. Esc cancels uncommitted content in this round, not the whole document.
 
@@ -55,14 +65,14 @@ Windows uses x64 MSI; Debian/Ubuntu Linux uses amd64 or ARM64 deb. `amd64` means
 Download the matching file and its exact `filename.sha256` companion. Each checksum file contains one installer record. Linux can run `sha256sum -c filename.sha256` in the download directory. On Windows:
 
 ```powershell
-Get-FileHash .\OpenASRInput_1.14.0_windows_amd64.msi -Algorithm SHA256
+Get-FileHash .\OpenASRInput_1.4.0_windows_amd64.msi -Algorithm SHA256
 ```
 
 Compare the result with the matching `.sha256` file. Read the bilingual guides and illustrations in this repository.
 
 ### 2.2 Windows installation and first run
 
-1. Run `OpenASRInput_1.14.0_windows_amd64.msi` and complete the wizard.
+1. Run `OpenASRInput_1.4.0_windows_amd64.msi` and complete the wizard.
 2. Open OpenASRInput settings from Start. Standalone Input MSI does not include Portal; use your administrator's address for an existing remote Portal.
 3. In Windows Settings → Privacy & security → Microphone, permit desktop apps and confirm the device is not muted in Sound settings.
 4. Check the Portal card, microphone, and native bridge as described below.
@@ -77,11 +87,11 @@ Real settings service extracted from the 1.0.0 MSI on Windows 11 amd64, using te
 In the download directory (substitute the ARM64 file when appropriate):
 
 ```bash
-sudo apt install ./OpenASRInput_1.14.0_linux_amd64.deb
+sudo apt install ./OpenASRInput_1.4.0_linux_amd64.deb
 openasrinput settings
 ```
 
-Under Input and Shortcuts (输入与快捷键), select the framework your desktop actually uses. Automatic detection usually works with one framework; explicitly choose IBus/Fcitx5/Fcitx4 when several exist. Save, then run:
+Under **Input method**, select the framework your desktop actually uses. Automatic detection usually works with one framework; explicitly choose IBus/Fcitx5/Fcitx4 when several exist. Save, then run:
 
 ```bash
 openasrinput start
@@ -101,7 +111,7 @@ Real Linux amd64 source settings page, captured without the input daemon. It sho
 
 1. Open Speech Recognition → Add Portal Card (语音识别 → 新增 Portal 卡). Enter name, Portal address, and ASR key.
 2. Leave recognition profile ID empty to follow Portal's default, or enter the exact ID provided by the administrator. An ID is not a display name/model name.
-3. Click Test Status and Latency (测试状态与时延); verify authentication/profile queries. Save This Card (保存此卡), then Use This Portal (使用此 Portal), and check its active status.
+3. Click **Test and refresh profiles**, select the profile on that card, then save the card. The first card becomes active automatically. Choose **Use this Portal** to switch cards and check the active badge.
 4. Open Microphone, start with the system default, and refresh/select a device if needed. Calibration is in §3.3.
 5. Check running status under Connection and About (连接与关于); on Linux also enable the selected framework.
 6. Test one sentence in an ordinary editor. If page tests pass but no text arrives, follow §5 layer by layer.
@@ -112,21 +122,23 @@ Real Linux amd64 source settings page, captured without the input daemon. It sho
 
 `openasrinput settings` opens an independent window using WebView2 on Windows or WebKitGTK 4.1 on Linux (`python3-gi` and `gir1.2-webkit2-4.1` on Debian). Windows source users install `.[portal,desktop]`. Missing components fall back to the browser. Set `OPENASR_UI=browser` before starting Input to prefer it. Closing the window releases the renderer; dictation continues. Hidden windows pause status polling.
 
-Under **Appearance → Settings page theme**, **Page lifetime (minutes)** defaults to **20**; **0** disables expiry. Each new page session has its own deadline. Reloading or using the page does not renew it. Saving a changed lifetime restarts the current page's timer and sets the default for future pages; other open pages keep their deadlines.
+Under **Connection and about → Settings session**, **Page lifetime (minutes)** defaults to **20**; **0** disables expiry. Each new page session has its own deadline. Reloading or using the page does not renew it. Saving a changed lifetime restarts the current page's timer and sets the default for future pages; other open pages keep their deadlines.
 
 At expiry the page credential becomes invalid, polling stops, and the page attempts to close. Browsers may prevent a system-opened tab from closing itself; in that case an inactive “Settings page expired” screen remains. Unsaved edits are discarded. Run `openasrinput settings` again to open a fresh session. Expiry does not stop dictation or Portal; a calibration owned by the expired page is cancelled. “No expiry” lasts until the settings service stops.
 
-Bottom Save Settings (保存设置) handles general appearance, device, quick connection, framework, and socket forms. Do not close the browser while “unsaved” is shown. Reload (重新载入) rereads saved values; resolve pending edits first.
+**Save settings** handles appearance, preview mode, device, framework and socket settings. **Reload** discards drafts and restores saved values. On Windows and Linux, right-click the tray icon and choose **Local settings** to open the settings window or bring it back to the front. **Exit settings** shows a confirmation for two seconds and closes the desktop settings window. Dictation stays available.
 
 Portal Save This Card / Use This Portal, text-model Save Model Card / Use This Model, Save Hotword Settings, and Apply Validated Configuration are independent operations. A successful test neither saves a card nor activates it.
 
 Appearance updates running panels after saving. Microphone/Portal/text-model changes mainly apply next round. Socket paths require the next daemon startup; after saving an input framework, run `openasrinput start`. Finish recording before changing connections to make effects clear.
 
-### 3.2 Appearance
+### 3.2 Appearance and input panel
 
 Use the sidebar categories to switch pages; the top-left logo returns to Appearance and keeps unsaved edits. On narrow screens, categories scroll horizontally. The navigation area shows the Input version and input-service state. The toolbar's **Settings API** time measures a local HTTP round trip, not Portal availability or recognition speed; use the Portal card's connection test for that connection.
 
-Settings-page and input-panel themes are independent. Both offer GitHub, Material, Nord, Rosé Pine, and light/dark modes. Darkening the webpage does not necessarily change the panel.
+**Appearance** controls the settings page. **Input panel** groups dictation preview, panel position, style and scale. Change scale or click **Preview for 3 seconds** to see the current draft settings in this window. Field-only mode omits sample text. Changing a panel option restarts the timer. No microphone or text insertion is involved.
+
+Both surfaces share a theme list. Choose **Follow the settings page theme** for the panel to use the same palette while retaining its own light/dark mode. The page defaults to Evergreen and the panel to Material. Hidden or 100% transparent panels show neither panel-only drafts nor selection-editing instructions.
 
 | Setting                    | Selection guidance                                                                                     |
 | -------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -138,6 +150,8 @@ Settings-page and input-panel themes are independent. Both offer GitHub, Materia
 Without global cursor coordinates on Wayland, cursor-following falls back to the bottom of the screen; the compositor chooses layer-shell monitors. X11 transparency needs compositing support.
 
 ### 3.3 Microphone and automatic calibration
+
+Windows uses WASAPI shared capture and Linux uses PulseAudio or PipeWire's PulseAudio service. Other shared recorders and media players can stay open. If another program holds the device exclusively, switch that program to shared mode or release the microphone, then try again. Finish Input calibration before dictating.
 
 Refresh Devices (刷新设备) enumerates without recording. System Default suits frequently changed headsets; a fixed device suits a dedicated microphone but must be reselected after removal.
 
@@ -157,9 +171,9 @@ Fallback input gain ranges 0.5–3 and applies when no calibration profile match
 
 Each card independently stores name, address, key, profile ID, and test results. Use separate home/work cards and activate the desired card instead of repeatedly overwriting one address.
 
-Test Status and Latency measures HTTP authentication/profile-query round trips, not first-word ASR latency. Diagnose failed tests by service/authentication/profile errors. A healthy service need not have a ready model.
+**Test and refresh profiles** measures HTTP authentication/profile-query round trips, not first-word ASR latency. Diagnose failed tests by service/authentication/profile errors. A healthy service need not have a ready model.
 
-Saved keys are not displayed and never automatically inherited by another card. Follow the card's “saved” indicator for blank-field behavior. A changed address needs the new service's key. Bottom Current Connection Quick Settings edits only the active card; Clear Saved Access Key explicitly clears it—do not infer clearing from an empty box.
+Leaving the key blank retains it only on the same card and service. A change of scheme, host or port requires a new key on both Portal and text-model cards. Select the Portal profile again. To remove a saved key, check **Clear the saved access key** on that card and save it. Clearing the active key deactivates that card.
 
 Follow Portal Default selects the server default for new sessions; an explicit ID pins a profile. Disabling a pinned profile does not silently select another model. **Deleting a card removes only the local connection, not the Portal key.**
 
@@ -171,7 +185,7 @@ Test Availability (测试可用性) uses a fixed example and incurs a small mode
 
 Select text in the target app, press Linux **Alt+Z** / Windows **Alt+X**, speak an instruction such as “make this a shorter notice,” then press again to finish. The panel shows the command; completion replaces the original selection. Linux also supports Enter to finish and Esc to cancel. A changed target/selection must not be replaced. With no readable selection, the same shortcut starts ordinary dictation; unsupported optional selection reading does not block it.
 
-### 3.6 Input and shortcuts: a full dictation round
+### 3.6 Shortcuts: a full dictation round
 
 1. Finish any existing input-method candidate selection and place the cursor.
 2. Press **Shift+Space**; confirm waveform/recording status.
@@ -181,7 +195,7 @@ Select text in the target app, press Linux **Alt+Z** / Windows **Alt+X**, speak 
 
 Voice mode may consume ordinary characters/edit keys during recording; resume keyboard editing afterward. Alt+Z/Alt+X without a selection, or when selection reading is unsupported, starts ordinary dictation like Shift+Space. The old Windows Alt+Z screenshot hint is not authoritative. Dictation removes padding spaces after Chinese `。！？`, retaining English word spaces and newlines.
 
-Linux's “Use inline preedit for ordinary Wusong keyboard input” affects ordinary Pinyin only. If candidate selection duplicates text in some fields, disable/save it to keep Pinyin previews in the candidate panel. Voice preedit is unaffected; stopping the software restores original behavior.
+**Inline keyboard preedit** applies only to Rime on Fcitx5. Disable it if Pinyin candidates are duplicated. Dictation uses its own preview setting. Linux socket paths must be absolute and at most 100 bytes before adding the framework suffix.
 
 ### 3.7 Personal hotwords
 
@@ -259,6 +273,6 @@ Reports should include OS, X11/Wayland/framework, target app, reproduction steps
 
 ## Themes
 
-The gallery offers LocalASR Blue, GitHub, Nord, Rosé Pine, Evergreen, Rice Paper, Tidal Ink, Bamboo and Wisteria. A single `.json.openasr_theme` file carries both palettes for all three settings pages and the standalone downloader. The native recording panel has separate settings including Material.
+A new configuration includes Evergreen and Material. The two selectors share imported palettes. Deleting an active import restores the affected selector to its default.
 
-Open Themes from Settings → Appearance. Preview a palette and close to cancel, or Install to apply. Install from file accepts website downloads and custom OpenASR v1 JSON files (16 KiB each, up to 32 themes). Rename conflicting palettes first. Use switches themes, Remove uninstalls, and Restore built-in colors keeps installed palettes. Light/dark mode is independent. Each browser or system WebView stores themes per origin; reinstall after changing ports or clearing site data.
+Under **Appearance → Manage themes**, choose **Import theme** and select a local `.json.openasr_theme` file. **Use** and **Delete** edit the draft. Closing the dialog cancels a temporary preview. Import OpenASR Theme v1 JSON files with light and dark palettes (16 KiB each, up to 32 custom themes). Rename conflicting palettes first. **Save settings** stores changes in Input's configuration. For migration, first open the browser or WebView and address that held the old themes, then save. Other idle tabs on the same site update automatically. An edited tab keeps its draft and must reconcile changes before saving.

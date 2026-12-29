@@ -38,22 +38,30 @@ def open_existing(ready, portal_settings_url=""):
 
 
 @contextmanager
-def stop_signal(kernel):
+def named_signal(kernel, name):
     kernel.CreateEventW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_bool, ctypes.c_wchar_p]
     kernel.CreateEventW.restype = ctypes.c_void_p
     kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     kernel.WaitForSingleObject.restype = ctypes.c_uint
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    handle = kernel.CreateEventW(None, False, False, f"Local\\OpenASRInput-Stop-{os.getpid()}")
+    handle = kernel.CreateEventW(None, False, False, name)
     if not handle:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
-        yield lambda: kernel.WaitForSingleObject(handle, 0) == 0
+        yield handle
     finally:
         kernel.CloseHandle(handle)
 
 
-async def application(store, ready, show_settings, stop_requested=None, portal_settings_url=""):
+@contextmanager
+def stop_signal(kernel):
+    with named_signal(kernel, f"Local\\OpenASRInput-Stop-{os.getpid()}") as handle:
+        yield lambda: kernel.WaitForSingleObject(handle, 0) == 0
+
+
+async def application(
+    store, ready, show_settings, stop_requested=None, portal_settings_url="", open_requested=None
+):
     from ..adapters.windows import WindowsBridge
     from ..application.daemon import Daemon
     from ..application.runtime import ConfigRuntime
@@ -83,6 +91,8 @@ async def application(store, ready, show_settings, stop_requested=None, portal_s
             host, _ = servers[mode]
             if host.remote and host.origins:
                 host.show_links()
+            elif not host.remote:
+                host.present()
             return
         host = SettingsHost("OpenASRInput", mode == "remote")
         servers[mode] = host, asyncio.create_task(settings(mode, host, portal_url))
@@ -95,6 +105,9 @@ async def application(store, ready, show_settings, stop_requested=None, portal_s
     async def tick(daemon):
         if bridge.quit_requested or (stop_requested is not None and stop_requested()):
             raise asyncio.CancelledError()
+        if open_requested is not None and open_requested():
+            logging.info("Received local settings activation")
+            launch("local")
         await runtime.tick(daemon)
 
     try:
@@ -160,18 +173,22 @@ def main():
     kernel.CreateMutexW.restype = ctypes.c_void_p
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
     name = "Local\\OpenASRInput-" + hashlib.sha256(str(directory).encode()).hexdigest()[:24]
+    with named_signal(kernel, name + "-Settings") as event:
+        run_instance(kernel, name, event, directory, ready, args.background, portal_settings_url)
+
+
+def run_instance(kernel, name, event, directory, ready, background, portal_settings_url):
     ctypes.set_last_error(0)
     handle = kernel.CreateMutexW(None, False, name)
     if not handle:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
         if ctypes.get_last_error() == 183:
-            if not args.background:
-                from ..presentation.settings_server import serve
-
-                asyncio.run(serve(ConfigStore(), port=int(os.getenv("OPENASRINPUT_SETTINGS_PORT", "10088")),
-                                  mode="local", announce=False,
-                                  portal_settings_url=portal_settings_url))
+            if not background:
+                # The resident app owns both the listener and its WebView.
+                kernel.SetEvent.argtypes = [ctypes.c_void_p]
+                if not kernel.SetEvent(event):
+                    raise ctypes.WinError(ctypes.get_last_error())
             return
         logging.basicConfig(
             filename=directory / "application.log", level=logging.INFO, encoding="utf-8"
@@ -182,9 +199,10 @@ def main():
                     application(
                         ConfigStore(),
                         ready,
-                        not args.background,
+                        not background,
                         stop_requested,
                         portal_settings_url,
+                        lambda: kernel.WaitForSingleObject(event, 0) == 0,
                     )
                 )
         except Exception as error:

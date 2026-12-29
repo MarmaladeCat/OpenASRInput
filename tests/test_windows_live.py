@@ -479,6 +479,59 @@ class WindowsEditorTests(WindowsEditorFixture, unittest.TestCase):
                 finally:
                     self.fixture("focus", "first")
 
+    def test_first_draft_at_bare_caret(self):
+        for control in ("first", "rich", "web-first", "web-second", "web-input", "web-placeholder", "web-css",
+                        "web-paragraph", "web-codemirror", "web-composer", "web-prosemirror"):
+            for mode in ("inline", "both"):
+                with self.subTest(control=control, mode=mode):
+                    web = control.startswith("web-")
+                    file = "browser-text.json" if web else "editor-text.json"
+                    field = control[4:] if web else control
+                    try:
+                        self.fixture("set", control, text="")
+                        lease = self.editable_lease(control)
+                        for revision, draft in enumerate(("工圆", "公园", "公园里"), 1):
+                            frame = CursorFrame("listening", draft, "▁█", mode)
+                            self.assertEqual(self.bridge.show_cursor(lease, revision, frame),
+                                             "accepted", (revision, self.read(file)[field], self.bridge.context_status()))
+                            status = self.bridge.context_status()
+                            self.assertEqual(status["screenBufferCharacters"], len(draft), status)
+                            self.assertEqual(status["panelPreviewCharacters"],
+                                             len(draft) if mode == "both" else 0)
+                            self.wait_text(file, field, draft)
+                        if mode == "both":
+                            commit = str(uuid4())
+                            for _ in range(2):
+                                self.assertEqual(self.bridge.submit(lease, commit, "公园。"), "accepted")
+                        self.bridge.clear_cursor(lease)
+                        if mode == "inline" and control in ("web-second", "web-css", "web-paragraph"):
+                            # Blink keeps a sole <br> in an empty contenteditable.
+                            self.assertIn(self.read(file)[field], ("", "\n"))
+                        else:
+                            self.wait_text(file, field, "公园。" if mode == "both" else "")
+                    finally:
+                        self.fixture("focus", "first")
+
+    def test_dictation_presentation_and_corrected_final(self):
+        for mode in ("panel", "inline", "both"):
+            with self.subTest(mode=mode):
+                lease = self.seed("前缀")
+                for revision, draft in enumerate(("工圆", "工园"), 1):
+                    frame = CursorFrame("listening", draft, "▁█", mode)
+                    self.assertEqual(self.bridge.show_cursor(lease, revision, frame), "accepted")
+                    self.wait_text("editor-text.json", "first", "前缀" + ("" if mode == "panel" else draft))
+                    status = self.bridge.context_status()
+                    self.assertTrue(status["panelVisible"])
+                    self.assertEqual(status["panelPreviewCharacters"], 0 if mode == "inline" else 2)
+                    self.assertEqual(status["screenBufferCharacters"], 0 if mode == "panel" else 2)
+                commit = str(uuid4())
+                for _ in range(2):
+                    self.assertEqual(self.bridge.submit(lease, commit, "公园。"), "accepted")
+                self.wait_text("editor-text.json", "first", "前缀公园。")
+                self.bridge.show_cursor(lease, 3, CursorFrame("listening", "未定", "", mode))
+                self.bridge.clear_cursor(lease)
+                self.wait_text("editor-text.json", "first", "前缀公园。")
+
     def test_three_layer_preview_revision_final_and_cancel(self):
         for control in ("first", "rich", "web-first", "web-second"):
             with self.subTest(control=control):
@@ -519,7 +572,8 @@ class WindowsEditorTests(WindowsEditorFixture, unittest.TestCase):
                     preview("今天下雨🙂")
                     self.wait_text(filename, field, "前缀今天下雨🙂")
                     commit = str(uuid4())
-                    self.assertEqual(self.bridge.submit(lease, commit, "今天下雨🙂。"), "accepted")
+                    self.assertEqual(self.bridge.submit(lease, commit, "今天下雨🙂。"), "accepted",
+                                     self.bridge.context_status())
                     self.assertEqual(self.bridge.submit(lease, commit, "今天下雨🙂。"), "accepted")
                     self.wait_text(filename, field, "前缀今天下雨🙂。")
                     self.assertEqual(self.bridge.context_status()["screenBufferCharacters"], 0)
@@ -574,13 +628,18 @@ class WindowsEditorTests(WindowsEditorFixture, unittest.TestCase):
                     self.fixture("select-all", control)
                     lease = self.editable_lease(control)
                     commit = str(uuid4())
-                    deadline = time.monotonic() + 40
+                    started = time.monotonic()
+                    deadline = started + 40
+                    batches = 0
                     while True:
+                        batches += 1
                         result = self.bridge.submit(lease, commit, text)
                         if result != "deferred" or time.monotonic() >= deadline:
                             break
                         time.sleep(0.02)
                     self.assertEqual(result, "accepted")
+                    print(f"Long final: {control}, {len(text)} characters, {batches} batches, "
+                          f"{time.monotonic() - started:.3f}s", flush=True)
                     filename = (
                         "browser-text.json" if control.startswith("web-") else "editor-text.json"
                     )

@@ -101,13 +101,14 @@ async function run() {
   await js(
     input,
     `document.getElementById('tab-portal').click();
-    for (const [id,value] of [['portal-url',${JSON.stringify(server.url)}],['portal-key','test-asr']]) {
-      const field=document.getElementById(id);field.value=value;field.dispatchEvent(new Event('input'));
-    }document.getElementById('save').click();`
+    const form=document.querySelector('#portal-card-new form');
+    for (const [id,value] of [['name','Local'],['url',${JSON.stringify(server.url)}],['apiKey','test-asr']]) {
+      const field=form.elements.namedItem(id);field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));
+    }form.requestSubmit();`
   );
   await wait(
     input,
-    'document.getElementById("portal-key").value==="" && document.getElementById("dirty-indicator").hidden'
+    '!!document.querySelector("#portal-card-list form.selected")'
   );
   await js(
     input,

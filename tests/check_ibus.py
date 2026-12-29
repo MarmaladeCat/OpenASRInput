@@ -98,8 +98,12 @@ def main():
             assert wait(bridge.poll_events) == ["toggle"]
             lease = bridge.begin_context()
             assert lease
-            bridge.show_cursor(lease, 1, CursorFrame("listening", "临时预览", ""))
+            assert bridge.show_cursor(
+                lease, 1, CursorFrame("listening", "只在面板", "▂█", "panel")
+            ) == "accepted"
+            bridge.show_cursor(lease, 2, CursorFrame("listening", "临时预览", "", "both"))
             wait(lambda: "临时预览" in previews)
+            assert "只在面板" not in previews
             assert bridge.submit(lease, "one", "你好世界") == "accepted"
             wait(lambda: committed == ["你好世界"])
             assert bridge.submit(lease, "one", "你好世界") == "accepted"
@@ -113,7 +117,7 @@ def main():
             until = time.monotonic() + 0.3
             wait(lambda: time.monotonic() >= until and bridge.context_status()["focused"])
             lease = bridge.begin_context()
-            bridge.show_cursor(lease, 1, CursorFrame("listening", "不应自动提交", ""))
+            bridge.show_cursor(lease, 1, CursorFrame("listening", "不应自动提交", "", "inline"))
             wait(lambda: "不应自动提交" in previews)
             context.reset()
             wait(lambda: not bridge.valid(lease))

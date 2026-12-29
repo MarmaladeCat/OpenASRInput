@@ -1,22 +1,19 @@
 import { confirm, sourceText, userOption, userText } from './i18n.mjs';
 import { PersonalHotwords, wordIdentity } from './personal-hotwords.mjs';
 import { ModelCards } from './model-cards.mjs';
+import { ThemeStore } from './themes.mjs';
 import { PortalCards } from './portal-cards.mjs';
 import { AudioCalibration } from './audio-calibration.mjs';
 import { SettingsSession } from './settings-session.mjs';
 
 const byId = (id) => document.getElementById(id);
 const settingsSession = new SettingsSession(expireSettings);
-let statusTimer;
+let statusTimer, themeStore, runningFramework;
 let statusPending = false;
+const updates = typeof BroadcastChannel === 'function' ? new BroadcastChannel('openasrinput-config') : null;
 let config,
   revision,
   configPath,
-  themes = [],
-  profiles = [],
-  selectedProfileId = '',
-  defaultProfileId = '',
-  profilesLoaded = false,
   dirty = false,
   busy = false;
 let hotwords,
@@ -29,6 +26,7 @@ const modelCards = new ModelCards(
   (value) => {
     config.textEdit = value.config.textEdit;
     revision = value.revision;
+    updates?.postMessage(revision);
   },
   notice,
   () => revision
@@ -40,23 +38,12 @@ const portalCards = new PortalCards(
   (value) => {
     config.portal = value.config.portal;
     revision = value.revision;
-    profiles = [];
-    defaultProfileId = '';
-    profilesLoaded = false;
-    byId('portal-status').textContent = 'Portal 卡已更新，请测试并刷新当前卡的识别配置。';
-    selectedProfileId = config.portal.profileId || '';
-    byId('portal-url').value = config.portal.url;
-    byId('portal-key').value = '';
-    byId('portal-key').placeholder = config.portal.hasApiKey
-      ? '已保存，留空保持原值'
-      : '填写 Portal 接入 Key';
-    byId('clear-key').checked = false;
+    updates?.postMessage(revision);
     hotwords = null;
     dictionaryCatalog = null;
     byId('hotwords-form').hidden = true;
     byId('hotwords-dictionaries').hidden = true;
     byId('hotwords-status').textContent = 'Portal 卡已更新，请刷新当前连接的个人热词。';
-    renderProfiles();
     preview();
   },
   notice,
@@ -112,6 +99,7 @@ function api(path, method = 'GET', body) {
 }
 
 function expireSettings() {
+  hidePanelPreview();
   document.querySelector('dialog.theme-store[open]')?.close();
   clearInterval(statusTimer);
   document.removeEventListener('visibilitychange', trackStatus);
@@ -131,7 +119,7 @@ function expireSettings() {
 function changed() {
   dirty = true;
   byId('dirty-indicator').hidden = false;
-  notice('预览已更新，保存后应用设置。');
+  notice('有未保存的设置。');
 }
 
 function saving(value) {
@@ -140,14 +128,17 @@ function saving(value) {
   byId('reload').disabled = value;
   document
     .querySelectorAll(
-      'main input, main select, #portal-test, #devices-refresh, .profile-card button, #page-hotwords button, #page-text-edit button, #page-portal button'
+      'main input, main select, #devices-refresh, .profile-card button, #page-hotwords button, #page-text-edit button, #page-portal button'
     )
     .forEach((field) => {
       field.disabled = value;
     });
   personalTable.working(value);
   renderRecommendations();
-  if (!value) renderProfiles();
+  if (!value) {
+    portalCards.refresh();
+    preview();
+  }
 }
 
 function chooseValue(id, value, label = value) {
@@ -174,53 +165,69 @@ function appearance() {
   };
 }
 
-function portalForm() {
-  const portal = {
-    url: byId('portal-url').value.trim(),
-    profileId: selectedProfileId
-  };
-  if (byId('clear-key').checked) portal.clearApiKey = true;
-  else if (byId('portal-key').value.trim()) portal.apiKey = byId('portal-key').value.trim();
-  return portal;
+function keyboardPolicy() {
+  const choice = byId('input-framework').value;
+  const framework = choice === 'auto' ? runningFramework : choice;
+  byId('keyboard-inline').disabled = busy || (!!framework && framework !== 'fcitx5');
+}
+
+let previewTimer;
+function hidePanelPreview() {
+  clearTimeout(previewTimer);
+  byId('preview-stage').hidden = true;
+}
+
+function showPanelPreview() {
+  hidePanelPreview();
+  if (byId('page-panel').hidden || byId('show-preview').disabled) return;
+  byId('preview-stage').hidden = false;
+  preview();
+  previewTimer = setTimeout(hidePanelPreview, 3000);
 }
 
 function preview() {
-  const options = appearance(),
-    theme = themes.find((item) => item.id === options.theme);
+  const options = appearance(), theme = themeStore?.apply();
   if (!theme) return;
-  const pageMode = byId('settings-color-mode').value;
-  document.documentElement.dataset.theme = byId('settings-theme').value;
-  document.documentElement.dataset.mode = pageMode;
+  keyboardPolicy();
   byId('width-value').textContent = options.width + ' px';
   byId('radius-value').textContent = options.radius + ' px';
   byId('gain-value').textContent = Number(byId('gain').value).toFixed(2) + '×';
   const card = byId('voice-preview');
+  const inlineOnly = byId('voice-presentation').value === 'inline';
+  byId('preview-word-count').hidden = inlineOnly;
+  card.querySelector('.voice-buffer').hidden = inlineOnly;
+  card.classList.toggle('slim', inlineOnly);
+  byId('preview-size-text').hidden = inlineOnly;
+  byId('preview-policy').hidden = inlineOnly;
+  byId('font-size').disabled = inlineOnly || busy;
   for (const [key, value] of Object.entries(theme[options.colorMode])) {
     card.style.setProperty('--' + key, value);
   }
   card.style.colorScheme = options.colorMode;
   card.style.opacity = 1 - options.transparency / 100;
-  card.style.visibility = options.position === 'hidden' ? 'hidden' : 'visible';
-  byId('preview-layout-label').textContent =
-    options.position === 'hidden'
-      ? '面板已隐藏（不影响输入）'
-      : sourceText(byId('position').selectedOptions[0]) + ' · 三行预览';
+  const hidden = options.position === 'hidden' || options.transparency === 100;
+  byId('show-preview').disabled = hidden;
+  if (hidden) hidePanelPreview();
+  byId('preview-stage').dataset.position = options.position;
+  card.style.visibility = hidden ? 'hidden' : 'visible';
+  byId('preview-layout-label').textContent = hidden ? '面板已隐藏'
+    : sourceText(byId('position').selectedOptions[0]) + (inlineOnly ? ' · 两行录音提示' : ' · 三行预览');
+  for (const warning of document.querySelectorAll('[data-panel-warning]')) {
+    warning.hidden = !hidden;
+    warning.textContent = byId('voice-presentation').value === 'panel'
+      ? '面板不可见，听写初稿和选区修改指令都不会显示。定稿仍会输入。'
+      : '面板不可见，选区修改指令不会显示。';
+  }
   card.style.setProperty('--panel-radius', options.radius + 'px');
   card.style.setProperty('--panel-font', options.fontSize + 'px');
-  card.style.zoom = options.scale;
-  card.style.width =
-    Math.min(options.width, (card.parentElement.clientWidth - 24) / options.scale) + 'px';
-  try {
-    const origin = new URL(byId('portal-url').value);
-    byId('portal-admin').href = ['http:', 'https:'].includes(origin.protocol)
-      ? origin.origin + '/admin'
-      : '#';
-  } catch {
-    byId('portal-admin').href = '#';
-  }
+  const available = Math.max(1, innerWidth - 24);
+  const scale = Math.min(options.scale, available / 320, (innerHeight - 24) / (inlineOnly ? 96 : 156));
+  card.style.zoom = scale;
+  card.style.width = Math.min(options.width, available / scale) + 'px';
 }
 
 function showPage(page, focus = true) {
+  hidePanelPreview();
   document.querySelectorAll('#settings-nav [role=tab]').forEach((tab) => {
     const active = tab.dataset.page === page;
     tab.setAttribute('aria-selected', String(active));
@@ -230,10 +237,11 @@ function showPage(page, focus = true) {
   });
   revealActiveTab();
   byId('settings-body').scrollTop = 0;
-  if (page === 'appearance') preview();
+  if (page === 'appearance' || page === 'panel') preview();
 }
 
 function populate(value, preserveModelEdits = false) {
+  hidePanelPreview();
   hotwords = null;
   hotwordsDirty = false;
   personalTable.load({ manualTerms: [], excludedTerms: [] });
@@ -250,11 +258,12 @@ function populate(value, preserveModelEdits = false) {
   revision = value.revision;
   configPath = value.path;
   const windows = value.platform === 'win32';
+  byId('tab-input').hidden = windows;
+  byId('selection-hotkey').textContent = windows ? 'Alt+X' : 'Alt+Z';
   byId('socket-section').hidden = windows;
   byId('keyboard-native-section').hidden = windows;
   byId('linux-extra-keys').hidden = false;
   byId('preview-linux-keys').hidden = false;
-  byId('preview-word-count').hidden = false;
   byId('preview-layout-label').textContent = '三行 · 20 词缓冲';
   byId('input-description').textContent = windows
     ? 'Windows 独立语音输入，保留原有键盘输入法。'
@@ -271,10 +280,10 @@ function populate(value, preserveModelEdits = false) {
   byId('platform-boundary').textContent = windows
     ? '本界面只管理本应用，不替换原有输入法，也不包含 Portal 服务。'
     : '本界面只管理 OpenASRInput，不安装或重启输入框架，不改动输入法方案。';
-  selectedProfileId = config.portal.profileId || '';
+  themeStore.load(config);
   for (const [id, data] of Object.entries({
     theme: config.overlay.theme,
-    'settings-theme': config.settings.theme,
+    'settings-theme': themeStore.legacy || config.settings.theme,
     'settings-color-mode': config.settings.colorMode,
     'settings-timeout': config.settings.timeoutMinutes,
     position: config.overlay.position,
@@ -284,7 +293,6 @@ function populate(value, preserveModelEdits = false) {
     width: config.overlay.width,
     'font-size': config.overlay.fontSize,
     radius: config.overlay.radius,
-    'portal-url': config.portal.url,
     'socket-path': config.runtime.socketPath,
     gain: config.audio.gain
   }))
@@ -292,13 +300,9 @@ function populate(value, preserveModelEdits = false) {
   chooseValue('device', config.audio.deviceId || '', config.audio.deviceId || '系统默认设备');
   modelCards.load(config.textEdit, value.modelCardMetadata, preserveModelEdits ? '' : null);
   portalCards.load(config.portal, value.portalCardMetadata, preserveModelEdits);
-  byId('portal-key').value = '';
   byId('keyboard-inline').checked = config.input.keyboardInlinePreedit;
+  byId('voice-presentation').value = config.input.presentation || 'panel';
   byId('input-framework').value = config.input.framework || 'auto';
-  byId('clear-key').checked = false;
-  byId('portal-key').placeholder = config.portal.hasApiKey
-    ? '已保存，留空保持原值'
-    : '填写 Portal 接入 Key';
   byId('config-path').textContent = configPath;
   byId('launch-command').textContent = windows
     ? '从开始菜单启动 OpenASRInput；托盘可打开设置或退出。'
@@ -307,67 +311,7 @@ function populate(value, preserveModelEdits = false) {
   byId('dirty-indicator').hidden = true;
   byId('save').disabled = busy;
   preview();
-  renderProfiles();
   calibration?.load(config);
-}
-
-function renderProfiles() {
-  byId('profile-list').replaceChildren();
-  const defaultProfile = profiles.find((profile) => profile.id === defaultProfileId);
-  const choices = [
-    {
-      id: '',
-      title: '跟随 Portal 默认',
-      note: defaultProfile
-        ? `当前默认：${defaultProfile.title} · 每轮录音使用 Portal 当时的默认配置`
-        : profilesLoaded
-          ? 'Portal 尚未设置默认配置，请到管理页设置后刷新。'
-          : '不指定配置 ID；每轮录音由 Portal 选择默认配置。'
-    },
-    ...profiles
-  ];
-  if (selectedProfileId && !profiles.some((profile) => profile.id === selectedProfileId)) {
-    choices.push({
-      id: selectedProfileId,
-      title: '当前指定配置',
-      note: `${selectedProfileId} · ${profilesLoaded ? '此配置不在当前 Portal 列表中，请重新选择。' : '测试并刷新后可查看配置名称。'}`
-    });
-  }
-  for (const profile of choices) {
-    const selected = profile.id === selectedProfileId;
-    const card = document.createElement('div');
-    card.className = 'profile-card' + (selected ? ' selected' : '');
-    const details = document.createElement('div'),
-      title = document.createElement('strong'),
-      note = document.createElement('p');
-    title.textContent = profile.title;
-    title.translate = !profiles.includes(profile);
-    const phase = profile.capabilities?.recognition?.preview?.phase;
-    const preview = phase === 'during_capture' ? '录音中预览'
-      : ['after_commit', 'after_audio_end'].includes(phase) ? '停止后逐步出字'
-      : phase === 'none' ? '停止后识别' : '预览时机未知';
-    note.textContent =
-      profile.note ||
-      `${profile.id} · ${profile.provider} · ${preview}`;
-    details.append(title, note);
-    const limit = profile.capabilities?.limits?.maxRecordingMs;
-    if (Number.isFinite(limit) && limit > 0) {
-      const duration = document.createElement('p');
-      duration.textContent = `录音上限 ${limit / 1000} 秒`;
-      details.append(duration);
-    }
-    const button = document.createElement('button');
-    button.textContent = selected ? '已选择' : '使用此配置';
-    button.setAttribute('aria-pressed', String(selected));
-    button.disabled = selected || busy;
-    button.onclick = () => {
-      selectedProfileId = profile.id;
-      changed();
-      renderProfiles();
-    };
-    card.append(details, button);
-    byId('profile-list').append(card);
-  }
 }
 
 async function save() {
@@ -380,12 +324,6 @@ async function save() {
   }
   saving(true);
   try {
-    const portal = portalForm();
-    const portalChanged =
-      portal.url !== config.portal.url ||
-      portal.profileId !== config.portal.profileId ||
-      !!portal.apiKey ||
-      (portal.clearApiKey && config.portal.hasApiKey);
     const value = await api('config', 'PATCH', {
       revision,
       patch: {
@@ -395,16 +333,18 @@ async function save() {
           colorMode: byId('settings-color-mode').value,
           timeoutMinutes: byId('settings-timeout').valueAsNumber
         },
-        ...(portalChanged ? { portal } : {}),
+        themes: themeStore.draft(),
         audio: { deviceId: byId('device').value || null, gain: Number(byId('gain').value) },
         runtime: { socketPath: byId('socket-path').value.trim() },
         input: {
+          presentation: byId('voice-presentation').value,
           keyboardInlinePreedit: byId('keyboard-inline').checked,
           framework: byId('input-framework').value
         }
       }
     });
     populate(value, true);
+    updates?.postMessage(value.revision);
     notice(
       '设置已保存。外观按后端能力更新，识别与设备参数在下一轮录音生效；Linux 输入框架更改需执行 openasrinput start。',
       'success'
@@ -430,6 +370,8 @@ async function refreshStatus() {
   try {
     const started = performance.now();
     const status = await api('status');
+    runningFramework = status.running ? status.inputFramework : '';
+    keyboardPolicy();
     byId('settings-latency').textContent = `设置服务 · ${Math.round(performance.now() - started)} ms`;
     byId('settings-latency').dataset.tone = '';
     byId('framework-status').textContent =
@@ -524,6 +466,12 @@ async function refreshStatus() {
 byId('settings-home').onclick = () => {
   if (!settingsSession.expired) showPage('appearance');
 };
+byId('open-panel').onclick = () => showPage('panel');
+byId('show-preview').onclick = showPanelPreview;
+byId('page-panel').addEventListener('change', showPanelPreview);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hidePanelPreview();
+});
 const compactNavigation = window.matchMedia('(max-width: 760px)');
 function revealActiveTab() {
   const navigation = byId('settings-nav');
@@ -549,7 +497,7 @@ compactNavigation.addEventListener('change', updateNavigation);
 updateNavigation();
 
 const tabs = [...document.querySelectorAll('#settings-nav [role=tab]')];
-tabs.forEach((tab, index) => {
+tabs.forEach((tab) => {
   tab.onclick = () => showPage(tab.dataset.page);
   tab.onkeydown = (event) => {
     const offset = ['ArrowDown', 'ArrowRight'].includes(event.key)
@@ -559,13 +507,15 @@ tabs.forEach((tab, index) => {
         : 0;
     if (!offset && !['Home', 'End'].includes(event.key)) return;
     event.preventDefault();
+    const visible = tabs.filter(item => !item.hidden);
+    const index = visible.indexOf(tab);
     const next =
       event.key === 'Home'
         ? 0
         : event.key === 'End'
-          ? tabs.length - 1
-          : (index + offset + tabs.length) % tabs.length;
-    showPage(tabs[next].dataset.page);
+          ? visible.length - 1
+          : (index + offset + visible.length) % visible.length;
+    showPage(visible[next].dataset.page);
   };
 });
 document.querySelectorAll('main input, main select').forEach((field) => {
@@ -573,12 +523,6 @@ document.querySelectorAll('main input, main select').forEach((field) => {
   field.addEventListener('input', () => {
     changed();
     preview();
-    if (['portal-url', 'portal-key', 'clear-key'].includes(field.id)) {
-      profiles = [];
-      defaultProfileId = '';
-      profilesLoaded = false;
-      renderProfiles();
-    }
   });
   field.addEventListener('change', () => {
     changed();
@@ -586,6 +530,19 @@ document.querySelectorAll('main input, main select').forEach((field) => {
   });
 });
 byId('save').onclick = save;
+if (updates) updates.onmessage = async ({ data }) => {
+  const before = revision;
+  const editing = () => busy || dirty || hotwordsDirty || hotwordsBusy || calibration?.working() ||
+    modelCards.isDirty() || modelCards.working() || portalCards.isDirty() || portalCards.working();
+  if (!config || data === before || settingsSession.expired) return;
+  if (editing()) return notice('设置已在其他窗口修改，请重新载入后保存', 'error');
+  try {
+    const next = await api('config');
+    if (before === revision && !editing()) populate(next);
+  } catch (error) {
+    notice(error.message, 'error');
+  }
+};
 byId('reload').onclick = async () => {
   if (hotwordsBusy || calibration?.working()) return;
   if (hotwordsDirty) {
@@ -597,26 +554,6 @@ byId('reload').onclick = async () => {
     notice('已重新载入保存的设置。');
   } catch (error) {
     notice(error.message, 'error');
-  }
-};
-byId('portal-test').onclick = async () => {
-  const button = byId('portal-test');
-  button.disabled = true;
-  byId('portal-status').textContent = '正在测试连接…';
-  try {
-    const result = await api('portal/test', 'POST', { portal: portalForm() });
-    profiles = result.profiles;
-    defaultProfileId = result.defaultProfileId || '';
-    profilesLoaded = true;
-    renderProfiles();
-    byId('portal-status').textContent =
-      `连接正常 · ${profiles.length} 个识别配置 · 录音上限 ${Math.round(result.maxRecordingMs / 60000)} 分钟`;
-    notice('Portal 测试通过；尚未保存的表单不会写入配置。', 'success');
-  } catch (error) {
-    byId('portal-status').textContent = error.message;
-    notice(error.message, 'error');
-  } finally {
-    button.disabled = false;
   }
 };
 byId('devices-refresh').onclick = async () => {
@@ -636,10 +573,6 @@ byId('devices-refresh').onclick = async () => {
     button.disabled = false;
   }
 };
-byId('portal-admin').onclick = (event) => {
-  if (byId('portal-admin').getAttribute('href') === '#') event.preventDefault();
-};
-
 function renderHotwords(value) {
   hotwords = value;
   hotwordsDirty = false;
@@ -854,7 +787,7 @@ for (let index = 0; index < 48; index++) {
 try {
   await settingsSession.start();
   const [value, themeData] = await Promise.all([api('config'), api('themes')]);
-  themes = themeData.themes;
+  themeStore = new ThemeStore(themeData.themes, changed, preview);
   populate(value);
   calibration = new AudioCalibration(api, {
     ready: () => {
@@ -874,7 +807,10 @@ try {
       return true;
     },
     revision: () => revision,
-    saved: (value) => populate(value, true),
+    saved: (value) => {
+      populate(value, true);
+      updates?.postMessage(value.revision);
+    },
     notice,
     lock: (value) => {
       if (busy !== value) saving(value);

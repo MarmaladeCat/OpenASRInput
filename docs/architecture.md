@@ -27,7 +27,9 @@ Old results cannot enter a new editor after focus/target changes. Text with unce
 
 `InsertionEvidence` isolates value reads, bounded document-text snapshots, and count/caret evidence before and after Windows character insertion. A failing optional provider cannot suppress a working alternative. Without any usable baseline, the character backend fails before writing; after a write, it may repeat read-only confirmation but never resend characters. Continuation checkpoints and per-character authorization recheck focus after UIA calls, which may dispatch focus changes reentrantly.
 
-Reversible inline preview requires more capabilities than final insertion. Renderer-backed placeholders can appear as text in both UIA TextPattern and ValuePattern, so a nonempty document does not prove a usable editing range. Before changing a character-backend selection, `ScreenBuffer` requires a concrete non-whitespace selection or the unchanged text/caret checkpoint of a confirmed final from the current round. Otherwise provisional text stays in the panel, including at an ordinary caret in a populated editor. Stable finals still use the verified insertion backend; after the first confirmed final, subsequent previews can resume inline while the checkpoint matches. Native Edit/Office range backends retain their own preview path.
+`input.presentation` is fixed for each recording. Panel-only mode skips `ScreenBuffer` updates. Inline-only mode sends hints and audio levels to the panel. Selection-editing instructions always use the panel.
+
+For `inline` and `both`, Windows inserts the first draft at the verified caret without reselecting it. A renderer may expose a placeholder as document text. `ScreenBuffer` establishes ownership only when the resulting document, caret suffix and target agree. Revisions replace only the changed suffix; a matching final promotes the draft without inserting again. Cancellation restores the original selection only while ownership holds. Legacy requests retain stricter preconditions at bare carets. The compact `inline` panel omits the preview row; selection editing always uses a full panel.
 
 ## Configuration and product boundaries
 

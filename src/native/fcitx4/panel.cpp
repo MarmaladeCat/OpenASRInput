@@ -81,7 +81,8 @@ void X11Panel::process() {
             paint();
     }
 }
-void X11Panel::show(int x, int y, std::string text, std::string wave, std::string state) {
+void X11Panel::show(int x, int y, std::string text, std::string wave, std::string state, bool slim) {
+    style_.slim = slim;
     active_ = true;
     anchorX_ = x;
     anchorY_ = y;
@@ -91,7 +92,9 @@ void X11Panel::show(int x, int y, std::string text, std::string wave, std::strin
     refresh();
 }
 void X11Panel::configure(const PanelStyle &style) {
+    const bool slim = style_.slim;
     style_ = style;
+    style_.slim = slim;
     refresh();
 }
 void X11Panel::refresh() {

@@ -6,6 +6,7 @@ import socket
 from collections import deque
 
 from ..domain.bridge import Lease
+from ..presentation.native_notices import native_notice
 from ..presentation.themes import COLOR_FIELDS, palette
 
 
@@ -98,16 +99,17 @@ class NativeBridge:
             encode(frame.text),
             encode(frame.waveform),
             encode(frame.state),
+            *([frame.presentation] if frame.presentation else []),
         )
 
     def clear_cursor(self, lease):
         self.request("CLEAR", lease.lease_id)
 
     def show_notice(self, lease, message):
-        return self.request("NOTICE", lease.lease_id, encode(message))
+        return self.request("NOTICE", lease.lease_id, encode(native_notice(message)))
 
     def configure_panel(self, settings):
-        colors = palette(settings["theme"], settings["colorMode"])
+        colors = settings.get("colors") or palette(settings["theme"], settings["colorMode"])
         return self.request(
             "THEME",
             settings["theme"] + ":" + settings["colorMode"],

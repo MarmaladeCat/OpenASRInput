@@ -33,60 +33,6 @@
   --successBackground: #193b32;
   --on-accent: var(--background);
 }
-:root[data-theme='github'] {
-  --background: #fff;
-  --surface: #f6f8fa;
-  --border: #d0d7de;
-  --text: #1f2328;
-  --muted: #656d76;
-  --accent: #0969da;
-  --accentBackground: #ddf4ff;
-}
-:root[data-theme='github'][data-mode='dark'] {
-  --background: #0d1117;
-  --surface: #161b22;
-  --border: #30363d;
-  --text: #e6edf3;
-  --muted: #8b949e;
-  --accent: #58a6ff;
-  --accentBackground: #172d45;
-}
-:root[data-theme='nord'] {
-  --background: #eceff4;
-  --surface: #e5e9f0;
-  --border: #c2cbd9;
-  --text: #2e3440;
-  --muted: #596579;
-  --accent: #405f87;
-  --accentBackground: #d8e4ef;
-}
-:root[data-theme='nord'][data-mode='dark'] {
-  --background: #2e3440;
-  --surface: #3b4252;
-  --border: #4c566a;
-  --text: #eceff4;
-  --muted: #b9c6da;
-  --accent: #91cedf;
-  --accentBackground: #434c5e;
-}
-:root[data-theme='rose-pine'] {
-  --background: #faf4ed;
-  --surface: #fffaf3;
-  --border: #e5dacf;
-  --text: #575279;
-  --muted: #645f7d;
-  --accent: #93425c;
-  --accentBackground: #f2dfdf;
-}
-:root[data-theme='rose-pine'][data-mode='dark'] {
-  --background: #191724;
-  --surface: #26233a;
-  --border: #403d52;
-  --text: #e0def4;
-  --muted: #a09bb7;
-  --accent: #ebbcba;
-  --accentBackground: #403040;
-}
 * {
   box-sizing: border-box;
 }
@@ -437,20 +383,28 @@ input[type='checkbox'] {
   margin-top: 12px;
 }
 .preview-stage {
-  padding: 18px 12px;
-  background: var(--surface);
-  border-radius: 14px;
+  position: fixed;
+  inset: 12px;
+  z-index: 20;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
 }
+.preview-stage[data-position^='top'] { align-items: flex-start; }
+.preview-stage[data-position$='left'] { justify-content: flex-start; }
+.preview-stage[data-position$='right'] { justify-content: flex-end; }
+.preview-stage[data-position='cursor'] { align-items: center; }
 .voice-card {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--panel-radius, 18px);
   padding: 14px 16px;
   background: var(--background);
-  margin: auto;
-  max-width: 100%;
+  min-height: 156px;
+  flex: none;
   width: var(--panel-width, 760px);
-  box-shadow: 0 4px 14px #00000006;
+  box-shadow: 0 8px 36px #0003;
 }
 .voice-top {
   display: flex;
@@ -458,6 +412,9 @@ input[type='checkbox'] {
   gap: 14px;
   height: 31px;
 }
+.voice-card.slim { min-height: 96px; }
+.voice-card.slim .voice-hints { margin-top: 10px; }
+[data-panel-warning] { color: var(--error); font-weight: 600; }
 .microphone {
   display: grid;
   place-items: center;
@@ -588,6 +545,32 @@ kbd {
   border-inline-start: 3px solid var(--accent);
   background: color-mix(in srgb, var(--accentBackground) 30%, var(--background));
 }
+#portal-card-list { gap: 22px; }
+.portal-card {
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: var(--background);
+  box-shadow: 0 3px 9px #00000009;
+}
+.portal-card.selected {
+  border: 2px solid var(--accent);
+  box-shadow: inset 4px 0 var(--accent);
+}
+.portal-card .model-card-heading { font-size: 1.12rem; align-items: center; }
+.portal-card .badge:empty { display: none; }
+.portal-card .badge:not(:empty) {
+  flex-shrink: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 20px;
+  padding: 3px 12px;
+  font-size: .85rem;
+}
+.portal-card details { margin-block: 10px 18px; }
+.portal-card summary { color: var(--accent); cursor: pointer; font-weight: 600; }
+.portal-card .model-card-actions { align-items: center; }
+.portal-card a { margin-inline-start: auto; color: var(--accent); }
+#portal-card-new .portal-card { border-style: dashed; background: var(--surface); }
 .model-card-heading {
   display: flex;
   justify-content: space-between;
@@ -781,9 +764,6 @@ footer .actions {
   .voice-top {
     gap: 8px;
   }
-  .preview-stage {
-    padding: 12px 6px;
-  }
   .voice-hints {
     gap: 4px;
   }
@@ -877,8 +857,10 @@ summary:focus-visible {
   border: 1px solid var(--border); border-radius: 12px; padding: 1.8rem;
 }
 #settings-login::backdrop { background: var(--surface); }
-#settings-login label:not([hidden]) { display: grid; gap: .4rem; margin-block: 1rem; }
+#settings-login label:not([hidden], .checkbox) { display: grid; gap: .4rem; margin-block: 1rem; }
+#settings-login [hidden] { display: none; }
 #settings-login [role=alert] { color: var(--error); }
+#settings-login small[role=status] { display: block; margin-bottom: .6rem; font-weight: 600; }
 #settings-login button { margin-right: .5rem; }
 [data-theme-store] { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 dialog.theme-store {

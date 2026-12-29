@@ -176,15 +176,18 @@ class Bridge {
             server_->send("0\tEVENT\t" + kind);
     }
     std::string show(const std::string &lease, uint64_t revision, const std::string &text,
-                     const std::string &wave, const std::string &state) {
+                     const std::string &wave, const std::string &state, const std::string &mode) {
         if (!valid(lease))
             return "stale";
+        if (mode != "inline" && mode != "both" && mode != "panel")
+            return "failed";
         if (revision <= revision_)
             return "accepted";
         revision_ = revision;
         // Some frontends commit their cached preedit on focus-out without
         // asking the server. Use our non-focusable preview only in that case.
-        if (!editing_ && !(context_->contextCaps & CAPACITY_CLIENT_UNFOCUS_COMMIT)) {
+        const bool canPreview = !(context_->contextCaps & CAPACITY_CLIENT_UNFOCUS_COMMIT);
+        if (!editing_ && mode != "panel" && canPreview) {
             auto *preedit = FcitxInputStateGetClientPreedit(input());
             FcitxMessagesSetMessageCount(preedit, 0);
             FcitxMessagesAddMessageAtLast(
@@ -195,7 +198,9 @@ class Bridge {
         }
         int x = 0, y = 0;
         FcitxInstanceGetWindowPosition(instance_, context_, &x, &y);
-        panel_.show(x, y, text, wave, state);
+        const bool slim = mode == "inline" && !editing_;
+        panel_.show(x, y, slim ? "" : text, wave,
+                    slim && !canPreview && state == "listening" ? "final-only" : state, slim);
         return "accepted";
     }
     std::string commit(const std::string &lease, const std::string &id, const std::string &text) {
@@ -229,7 +234,7 @@ class Bridge {
         PanelStyle style;
         const auto split = f[2].find(':');
         const auto name = f[2].substr(0, split), mode = f[2].substr(split + 1);
-        if ((name != "github" && name != "material" && name != "nord" && name != "rose-pine") ||
+        if (split == std::string::npos || !PanelStyle::validTheme(name) ||
             (mode != "light" && mode != "dark"))
             throw std::invalid_argument("theme");
         style.name = f[2];
@@ -322,8 +327,9 @@ class Bridge {
                 if (f[2] == lease_)
                     clear();
                 result = "accepted";
-            } else if (f[1] == "SHOW" && f.size() == 7)
-                result = show(f[2], std::stoull(f[3]), decode(f[4]), decode(f[5]), decode(f[6]));
+            } else if (f[1] == "SHOW" && (f.size() == 7 || f.size() == 8))
+                result = show(f[2], std::stoull(f[3]), decode(f[4]), decode(f[5]), decode(f[6]),
+                              f.size() == 8 ? f[7] : "both");
             else if (f[1] == "COMMIT" && f.size() == 5)
                 result = commit(f[2], f[3], decode(f[4]));
             else if (f[1] == "NOTICE" && f.size() == 4) {

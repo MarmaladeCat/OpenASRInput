@@ -9,4 +9,5 @@ if [ "$1" = configure ]; then
     # UID directory. Product configuration itself is never world-readable.
     install -d -o root -g root -m 0755 /var/lib/OpenASR
     install -d -o root -g root -m 1777 /var/lib/OpenASR/input
+    sh /usr/lib/openasrinput/desktop-links install || true
 fi

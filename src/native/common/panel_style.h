@@ -7,6 +7,12 @@
 
 namespace openasrinput {
 struct PanelStyle {
+    static bool validTheme(const std::string &id) {
+        return !id.empty() && id.size() <= 64 &&
+               id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos;
+    }
+    bool slim = false;
+    int height() const { return slim ? 96 : 156; }
     std::string name = "material:light";
     double scale = 1;
     int width = 760;

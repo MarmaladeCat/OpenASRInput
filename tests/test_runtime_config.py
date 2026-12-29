@@ -84,6 +84,7 @@ class RuntimeConfigTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_saved_theme_is_live_but_active_connection_and_capture_are_snapshots(self):
         async with self.runtime.session() as original:
+            self.assertEqual(original.presentation, "panel")
             self.assertEqual(
                 original.portal.connection, ("http://127.0.0.1:10087", "first-key", "")
             )
@@ -91,6 +92,7 @@ class RuntimeConfigTests(unittest.IsolatedAsyncioTestCase):
                 {
                     "portal": {"apiKey": "next-key", "profileId": "cloud"},
                     "audio": {"deviceId": "next-device", "gain": 2},
+                    "input": {"presentation": "both"},
                     "overlay": {"theme": "nord", "colorMode": "dark", "scale": 1.25},
                 },
                 self.store.read()[1],
@@ -106,12 +108,14 @@ class RuntimeConfigTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.store.status()["recordingLimitMs"], 60000)
             self.assertEqual(original.capture_factory().device, "first-device")
             self.assertEqual(original.gain, 1)
+            self.assertEqual(original.presentation, "panel")
             self.assertEqual(original.portal.connection[1], "first-key")
         self.assertTrue(self.clients[0].closed)
         async with self.runtime.session() as updated:
             self.assertEqual(updated.portal.connection[1:], ("next-key", "cloud"))
             self.assertEqual(updated.capture_factory().device, "next-device")
             self.assertEqual(updated.gain, 2)
+            self.assertEqual(updated.presentation, "both")
 
     async def test_invalid_external_edit_keeps_the_last_working_appearance(self):
         daemon = SimpleNamespace(core=Controller(self.bridge))

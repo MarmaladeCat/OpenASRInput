@@ -123,6 +123,8 @@ export class PersonalHotwords {
 
   load(settings) {
     this.generation++;
+    this.autoLearn = settings.autoLearn ?? false;
+    this.maxWords = settings.maxWords ?? 2000;
     const excluded = new Set(settings.excludedTerms.map(wordIdentity));
     this.terms = settings.manualTerms.map((term) => ({
       ...term,
@@ -141,8 +143,8 @@ export class PersonalHotwords {
     return {
       manualTerms: terms.map(({ text, weight }) => ({ text, weight })),
       excludedTerms: terms.filter((term) => !term.enabled).map((term) => term.text),
-      autoLearn: false,
-      maxWords: 2000
+      autoLearn: this.autoLearn,
+      maxWords: this.maxWords
     };
   }
 

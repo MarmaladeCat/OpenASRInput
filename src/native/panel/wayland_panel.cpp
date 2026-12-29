@@ -296,7 +296,7 @@ struct WaylandPanel::Impl {
         if (!open())
             return;
         const int width = static_cast<int>(settings.width * settings.scale);
-        const int height = static_cast<int>(Height * settings.scale);
+        const int height = static_cast<int>(settings.height() * settings.scale);
         if (style.position != settings.position)
             hide();
         style = settings;

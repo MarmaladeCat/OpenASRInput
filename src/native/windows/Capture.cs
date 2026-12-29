@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -12,12 +11,6 @@ internal static class Capture
         public ushort Tag, Channels; public uint Rate, BytesPerSecond;
         public ushort BlockAlign, Bits, Extra;
     }
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Header
-    {
-        public nint Data; public uint Length, Recorded; public nuint User;
-        public uint Flags, Loops; public nint Next; public nuint Reserved;
-    }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct Caps
     {
@@ -25,17 +18,55 @@ internal static class Capture
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
         public uint Formats; public ushort Channels, Reserved;
     }
-    private delegate void Callback(nint handle, uint message, nuint instance, nint header, nint reserved);
     [DllImport("winmm.dll")] private static extern uint waveInGetNumDevs();
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)] private static extern uint waveInGetDevCapsW(nuint device, out Caps caps, uint size);
-    [DllImport("winmm.dll")] private static extern uint waveInOpen(out nint handle, uint device, ref Format format, Callback callback, nuint instance, uint flags);
-    [DllImport("winmm.dll")] private static extern uint waveInPrepareHeader(nint handle, nint header, uint size);
-    [DllImport("winmm.dll")] private static extern uint waveInUnprepareHeader(nint handle, nint header, uint size);
-    [DllImport("winmm.dll")] private static extern uint waveInAddBuffer(nint handle, nint header, uint size);
-    [DllImport("winmm.dll")] private static extern uint waveInStart(nint handle);
-    [DllImport("winmm.dll")] private static extern uint waveInStop(nint handle);
-    [DllImport("winmm.dll")] private static extern uint waveInReset(nint handle);
-    [DllImport("winmm.dll")] private static extern uint waveInClose(nint handle);
+    [DllImport("winmm.dll", EntryPoint = "waveInMessage")]
+    private static extern uint QuerySize(nuint device, uint message, out uint bytes, nuint unused);
+    [DllImport("winmm.dll", EntryPoint = "waveInMessage", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint QueryId(nuint device, uint message, [Out] char[] data, nuint size);
+
+    // The order of these IUnknown slots is defined by mmdeviceapi.h and audioclient.h.
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+    private class Enumerator { }
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceEnumerator
+    {
+        void EnumAudioEndpoints(int flow, uint state, out nint collection);
+        void GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
+        void GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDevice
+    {
+        void Activate(ref Guid iid, uint context, nint parameters, [MarshalAs(UnmanagedType.Interface)] out IAudioClient client);
+    }
+
+    [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioClient
+    {
+        void Initialize(int mode, uint flags, long duration, long periodicity, ref Format format, nint session);
+        void GetBufferSize(out uint frames);
+        void GetStreamLatency(out long latency);
+        void GetCurrentPadding(out uint frames);
+        void IsFormatSupported(int mode, nint format, out nint closest);
+        void GetMixFormat(out nint format);
+        void GetDevicePeriod(out long normal, out long minimum);
+        void Start();
+        void Stop();
+        void Reset();
+        void SetEventHandle(nint handle);
+        void GetService(ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IAudioCaptureClient capture);
+    }
+
+    [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioCaptureClient
+    {
+        void GetBuffer(out nint data, out uint frames, out uint flags, nint position, nint timestamp);
+        void ReleaseBuffer(uint frames);
+        void GetNextPacketSize(out uint frames);
+    }
 
     internal static void Devices()
     {
@@ -52,73 +83,95 @@ internal static class Capture
             devices
         }));
     }
-    private static void Check(uint result)
+    private static IMMDevice Endpoint(string device)
     {
-        if (result != 0)
-            throw new InvalidOperationException($"无法打开或采集麦克风（WinMM {result}），请检查设备及 Windows 麦克风权限。");
+        var enumerator = (IMMDeviceEnumerator)new Enumerator();
+        if (device == "default")
+        {
+            enumerator.GetDefaultAudioEndpoint(1, 1, out var microphone); // eCapture, eMultimedia
+            return microphone;
+        }
+        // Preserve existing WinMM device numbers and calibration identities.
+        // DRV_QUERYFUNCTIONINSTANCEID returns the WASAPI endpoint, not the display name.
+        uint id = uint.Parse(device);
+        if (QuerySize(id, 0x0812, out uint bytes, 0) != 0 || bytes is < 2 or > 65536 || bytes % 2 != 0)
+            throw new InvalidOperationException(Program.Chinese ? "请重新选择麦克风。" : "Select your microphone again.");
+        var buffer = new char[bytes / 2];
+        if (QueryId(id, 0x0811, buffer, bytes) != 0)
+            throw new InvalidOperationException(Program.Chinese ? "麦克风不可用。" : "Microphone unavailable.");
+        enumerator.GetDevice(new string(buffer).TrimEnd('\0'), out var selected);
+        return selected;
     }
+
     internal static void Run(string device)
     {
-        uint id = device == "default" ? uint.MaxValue : uint.Parse(device);
-        var format = new Format { Tag = 1, Channels = 1, Rate = 16000, BytesPerSecond = 32000, BlockAlign = 2, Bits = 16 };
-        var completed = new BlockingCollection<nint>();
-        Callback callback = (_, message, _, header, _) => { if (message == 0x3c0) completed.Add(header); };
-        Check(waveInOpen(out var handle, id, ref format, callback, 0, 0x30000));
-        uint headerSize = (uint)Marshal.SizeOf<Header>();
-        var buffers = new List<(nint Header, nint Data)>();
-        int stopping = 0;
-        var output = Console.OpenStandardOutput();
-        void Write(nint pointer, bool recycle)
-        {
-            var header = Marshal.PtrToStructure<Header>(pointer);
-            if (header.Recorded > 0)
-            {
-                var bytes = new byte[header.Recorded];
-                Marshal.Copy(header.Data, bytes, 0, bytes.Length);
-                output.Write(bytes);
-                output.Flush();
-            }
-            if (recycle)
-                Check(waveInAddBuffer(handle, pointer, headerSize));
-        }
+        const int DeviceInUse = unchecked((int)0x8889000A);
         try
         {
-            for (int i = 0; i < 8; ++i)
-            {
-                nint data = Marshal.AllocHGlobal(640), header = Marshal.AllocHGlobal((int)headerSize);
-                Marshal.StructureToPtr(new Header { Data = data, Length = 640 }, header, false);
-                buffers.Add((header, data));
-                Check(waveInPrepareHeader(handle, header, headerSize));
-                Check(waveInAddBuffer(handle, header, headerSize));
-            }
-            Check(waveInStart(handle));
+            Record(Endpoint(device));
+        }
+        catch (COMException error) when (error.HResult == DeviceInUse)
+        {
+            throw new InvalidOperationException(Program.Chinese
+                ? "其他应用正在独占麦克风，请将其改为共享模式或关闭独占后重试。"
+                : "Another app has exclusive microphone access. Switch it to shared mode and retry.");
+        }
+        catch (COMException error)
+        {
+            throw new InvalidOperationException(Program.Chinese
+                ? $"无法共享采集麦克风（WASAPI {error.HResult:X8}），请检查设备及权限。"
+                : $"Cannot record shared audio (WASAPI {error.HResult:X8}). Check your device and permissions.");
+        }
+    }
+
+    private static void Record(IMMDevice endpoint)
+    {
+        const int Shared = 0;
+        const uint AutoConvertPcm = 0x80000000, DefaultSrcQuality = 0x08000000, Silent = 2;
+        var format = new Format { Tag = 1, Channels = 1, Rate = 16000, BytesPerSecond = 32000, BlockAlign = 2, Bits = 16 };
+        Guid clientId = typeof(IAudioClient).GUID, captureId = typeof(IAudioCaptureClient).GUID;
+        endpoint.Activate(ref clientId, 23, 0, out var client); // CLSCTX_ALL
+        // Let the audio engine convert the shared mix. Never open a render,
+        // loopback or communications stream and never change endpoint settings.
+        client.Initialize(Shared, AutoConvertPcm | DefaultSrcQuality, 1_000_000, 0, ref format, 0);
+        client.GetService(ref captureId, out var capture);
+        client.GetBufferSize(out var capacity);
+        var pcm = new byte[capacity * format.BlockAlign];
+        using var output = Console.OpenStandardOutput();
+        using var stopping = new ManualResetEventSlim();
+        client.Start();
+        bool running = true;
+        try
+        {
             Console.Error.WriteLine("OpenASRInput.Capture\tREADY");
             Console.Error.Flush();
-            _ = Task.Run(() => { Console.ReadLine(); Interlocked.Exchange(ref stopping, 1); });
-            while (Volatile.Read(ref stopping) == 0)
-                if (completed.TryTake(out var header, 100))
-                    Write(header, true);
-            waveInStop(handle);
-            waveInReset(handle);
-            var until = DateTime.UtcNow.AddSeconds(1);
-            while (completed.Count < buffers.Count && DateTime.UtcNow < until)
-                Thread.Sleep(5);
-            while (completed.TryTake(out var remaining))
-                Write(remaining, false);
-        }
-        finally
-        {
-            waveInReset(handle);
-            foreach (var buffer in buffers)
+            _ = Task.Run(() => { Console.ReadLine(); stopping.Set(); });
+            while (true)
             {
-                if (waveInUnprepareHeader(handle, buffer.Header, headerSize) == 0)
+                if (running && stopping.IsSet)
                 {
-                    Marshal.FreeHGlobal(buffer.Header);
-                    Marshal.FreeHGlobal(buffer.Data);
+                    client.Stop();
+                    running = false; // Drain queued packets, including the stop tail.
                 }
+                capture.GetNextPacketSize(out uint pending);
+                if (pending == 0)
+                {
+                    if (!running) break;
+                    stopping.Wait(5);
+                    continue;
+                }
+                capture.GetBuffer(out var data, out var frames, out var flags, 0, 0);
+                int length = checked((int)frames * format.BlockAlign);
+                try
+                {
+                    if ((flags & Silent) != 0) Array.Clear(pcm, 0, length);
+                    else Marshal.Copy(data, pcm, 0, length);
+                }
+                finally { capture.ReleaseBuffer(frames); }
+                output.Write(pcm, 0, length);
+                output.Flush();
             }
-            waveInClose(handle);
-            GC.KeepAlive(callback);
         }
+        finally { if (running) client.Stop(); }
     }
 }

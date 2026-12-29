@@ -14,6 +14,7 @@ internal sealed class Overlay : Forms.Form
     internal int Transparency = 0;
     private Target? lastTarget;
     private bool active;
+    private bool slim, finalOnly;
     public new void Hide()
     {
         active = false;
@@ -23,7 +24,7 @@ internal sealed class Overlay : Forms.Form
     internal void Reconfigure()
     {
         if (active)
-            Present(lastTarget, text, wave, state);
+            Present(lastTarget, text, wave, state, slim, finalOnly);
     }
     internal int LogicalWidth = 760, TextSize = 15, Radius = 18;
     internal string BufferStatus = "";
@@ -45,7 +46,7 @@ internal sealed class Overlay : Forms.Form
         DoubleBuffered = true;
         AutoScaleMode = Forms.AutoScaleMode.None;
         StartPosition = Forms.FormStartPosition.Manual;
-        Text = "OpenASRInput 语音预览";
+        Text = Program.Chinese ? "OpenASRInput 语音预览" : "OpenASRInput Voice Preview";
     }
     protected override bool ShowWithoutActivation => true;
     protected override Forms.CreateParams CreateParams
@@ -71,8 +72,11 @@ internal sealed class Overlay : Forms.Form
         } // HTTRANSPARENT
         base.WndProc(ref message);
     }
-    internal void Present(Target? target, string preview, string energy, string phase)
+    internal void Present(Target? target, string preview, string energy, string phase,
+        bool inlineOnly = false, bool noPreview = false)
     {
+        slim = inlineOnly;
+        finalOnly = noPreview;
         active = true;
         lastTarget = target;
         if (PanelPosition == "hidden" || Transparency == 100)
@@ -94,7 +98,7 @@ internal sealed class Overlay : Forms.Form
         var monitor = Native.MonitorFromPoint(new Native.Point { X = anchor.Left, Y = anchor.Top }, 2);
         double dpi = Native.GetDpiForMonitor(monitor, 0, out uint dpiX, out _) == 0
             ? Math.Clamp(dpiX / 96.0, .75, 4) : 1;
-        var size = Placement.Fit(area, LogicalWidth, UserScale * dpi);
+        var size = Placement.Fit(area, LogicalWidth, UserScale * dpi, slim);
         scale = (float)size.Scale;
         Bounds = Placement.Position(area, anchor, size.Width, size.Height,
             target?.Editor ?? Rectangle.Empty, Math.Max(8, (int)(8 * scale)), target?.CaretKnown == true, PanelPosition);
@@ -125,16 +129,18 @@ internal sealed class Overlay : Forms.Form
         e.Graphics.ScaleTransform(scale, scale);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-        var names = new Dictionary<string, string>
+        bool zh = Program.Chinese;
+        string status = state switch
         {
-            ["connecting"] = "录音缓存",
-            ["edit-connecting"] = "指令缓存",
-            ["edit-listening"] = "听取指令",
-            ["edit-pausing"] = "识别指令",
-            ["edit-processing"] = "修改中",
-            ["listening"] = "录音中",
-            ["pausing"] = "收尾中",
-            ["needs-config"] = "需设置"
+            "connecting" => zh ? "录音缓存" : "Buffering",
+            "edit-connecting" => zh ? "指令缓存" : "Buffering",
+            "edit-listening" => zh ? "听取指令" : "Listening",
+            "edit-pausing" => zh ? "识别指令" : "Decoding",
+            "edit-processing" => zh ? "修改中" : "Editing",
+            "listening" => zh ? "录音中" : "Recording",
+            "pausing" => zh ? "收尾中" : "Finishing",
+            "needs-config" => zh ? "需设置" : "Setup",
+            _ => state
         };
         GraphicsPath Rounded(float x, float y, float width, float height, float radius)
         {
@@ -153,7 +159,7 @@ internal sealed class Overlay : Forms.Form
             using var brush = new SolidBrush(Palette(color));
             e.Graphics.FillPath(brush, path);
         }
-        void Label(string value, float x, float y, float width, int size, int color, bool tail = false)
+        void Label(string value, float x, float y, float width, int size, int color, bool tail = false, bool center = false)
         {
             using var font = new Font("Microsoft YaHei UI", size, GraphicsUnit.Pixel);
             using var brush = new SolidBrush(Palette(color));
@@ -175,10 +181,12 @@ internal sealed class Overlay : Forms.Form
                 value = low < offsets.Length ? "…" + value[offsets[low]..] : "…";
             }
             format.Trimming = StringTrimming.EllipsisCharacter;
+            if (center)
+                format.Alignment = StringAlignment.Center;
             e.Graphics.DrawString(value, font, brush, new RectangleF(x, y, Math.Max(1, width), 30), format);
         }
         float w = Width / scale;
-        using (var outline = Rounded(1, 1, w - 2, 154, Radius - 1))
+        using (var outline = Rounded(1, 1, w - 2, Height / scale - 2, Radius - 1))
         using (var border = new Pen(Palette(2)))
             e.Graphics.DrawPath(border, outline);
 
@@ -206,11 +214,19 @@ internal sealed class Overlay : Forms.Form
             }
         bool listening = state == "listening";
         Fill(w - 102, 20, 80, 25, 12.5f, listening ? 9 : 8);
-        Label(names.GetValueOrDefault(state, state), w - 85, 23, 65, 13, listening ? 10 : 7);
-        Fill(20, 58, w - 40, 43, 9, 1);
-        Label(buffer.Text.Length == 0 ? (BufferStatus.Length == 0 ? "等待语音识别…" : BufferStatus) : buffer.Text, 34, 68, w - 138, TextSize,
-            buffer.Text.Length == 0 ? 4 : 3, true);
-        Label(buffer.Words.HasValue ? $"{buffer.Words} / 20" : "预览", w - 82, 71, 60, 12, 4);
+        Label(listening && finalOnly ? (zh ? "仅定稿" : "Final only") : status,
+            w - 102, 23, 80, 13, listening ? 10 : 7, center: true);
+        if (slim)
+            e.Graphics.TranslateTransform(0, -60);
+        else
+        {
+            Fill(20, 58, w - 40, 43, 9, 1);
+            string waiting = zh ? "等待语音识别…" : "Waiting for speech…";
+            Label(buffer.Text.Length == 0 ? (BufferStatus.Length == 0 ? waiting : BufferStatus) : buffer.Text, 34, 68, w - 138, TextSize,
+                buffer.Text.Length == 0 ? 4 : 3, true);
+            if (buffer.Text.Length != 0)
+                Label(buffer.Words.HasValue ? $"{buffer.Words} / 20" : zh ? "预览" : "Preview", w - 82, 71, 60, 12, 4);
+        }
 
         bool compact = w < 620;
         float x = 24;
@@ -221,16 +237,17 @@ internal sealed class Overlay : Forms.Form
             Label(hint, x + keyWidth + 8, 119, hintWidth, 12, 4);
             x += keyWidth + hintWidth + (compact ? 16 : 28);
         }
-        Key(compact ? "⇧ Space" : "Shift + Space", state == "needs-config" ? "重试" : compact ? "启停" : "暂停 / 恢复",
-            compact ? 62 : 96, compact ? 30 : 70);
+        string toggle = compact ? (zh ? "启停" : "Toggle") : (zh ? "暂停 / 恢复" : "Pause / resume");
+        Key(compact ? "⇧ Space" : "Shift + Space", state == "needs-config" ? (zh ? "重试" : "Retry") : toggle,
+            compact ? 62 : 96, compact ? 44 : 104);
         if (state == "needs-config")
-            Label("请打开设置检查连接与输入目标", x, 119, w - x - 24, 12, 4);
+            Label(zh ? "请打开设置检查连接与输入目标" : "Check your connection and input target in Settings", x, 119, w - x - 24, 12, 4);
         else
         {
-            Key("Enter", "收尾", compact ? 42 : 46, 30);
-            Key("Esc", "取消", compact ? 32 : 34, 30);
+            Key("Enter", zh ? "收尾" : "Finish", compact ? 42 : 46, 44);
+            Key("Esc", zh ? "取消" : "Cancel", compact ? 32 : 34, 44);
             if (w >= 720)
-                Label("Alt + X 也可启停", x, 119, w - x - 24, 11, 4);
+                Label(zh ? "Alt + X 也可启停" : "Alt + X also toggles recording", x, 119, w - x - 24, 11, 4);
         }
     }
 }

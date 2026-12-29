@@ -11,6 +11,7 @@ from ..adapters.portal import PortalClient
 from ..adapters.text_edit import TextEditor
 from ..infrastructure.audio_profiles import effective_audio
 from ..infrastructure.config import atomic_json
+from ..presentation.themes import palette
 from .connection_config import effective_config, require_connection
 from .daemon import SessionSettings
 
@@ -43,7 +44,11 @@ class ConfigRuntime:
         return effective_config(config, self.overrides), revision
 
     def apply_appearance(self, config):
-        options = config["overlay"]
+        options = dict(config["overlay"])
+        if options["theme"] == "settings":
+            options["theme"] = config["settings"]["theme"]
+        if options["theme"].startswith("custom-"):
+            options["colors"] = palette(options["theme"], options["colorMode"], config["themes"]["custom"])
         if options != self.appearance:
             result = self.bridge.configure_panel(options)
             if result != "accepted":
@@ -63,6 +68,7 @@ class ConfigRuntime:
         self.active_connection = {
             key: copy.deepcopy(config[key]) for key in ("portal", "audio", "textEdit")
         }
+        self.active_connection["presentation"] = config["input"]["presentation"]
         portal, audio = config["portal"], config["audio"]
         require_connection(config)
         # Pin the actual input before capture, so a later system-default change
@@ -90,6 +96,7 @@ class ConfigRuntime:
                 audio["gain"],
                 TextEditor(config["textEdit"]),
                 prepare_audio=prepare_audio if device else None,
+                presentation=config["input"]["presentation"],
             )
 
     async def tick(self, daemon):
@@ -105,6 +112,7 @@ class ConfigRuntime:
             self.apply_appearance(config)
             self.error = ""
             current = {key: config[key] for key in ("portal", "audio", "textEdit")}
+            current["presentation"] = config["input"]["presentation"]
             pending = (
                 daemon.core.state in {"connecting", "listening", "pausing", "processing"}
                 and current != self.active_connection

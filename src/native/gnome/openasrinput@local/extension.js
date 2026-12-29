@@ -7,7 +7,7 @@ import St from 'gi://St';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import { HEIGHT, positionPanel, selectMonitor, validateFrame, waveLevels } from './panel.mjs';
+import { panelHeight, positionPanel, selectMonitor, validateFrame, waveLevels } from './panel.mjs';
 
 const SERVICE = 'org.openasrinput.Panel';
 const XML = `<node><interface name="org.openasrinput.Panel1">
@@ -27,7 +27,7 @@ function rounded(cr, x, y, width, height, radius) {
   cr.arc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
   cr.closePath();
 }
-function label(cr, text, x, y, size, rgb, width = -1) {
+function label(cr, text, x, y, size, rgb, width = -1, center = false) {
   const layout = PangoCairo.create_layout(cr);
   const font = Pango.FontDescription.from_string('Sans');
   font.set_absolute_size(size * Pango.SCALE);
@@ -38,6 +38,7 @@ function label(cr, text, x, y, size, rgb, width = -1) {
   if (width >= 0) {
     layout.set_width(width * Pango.SCALE);
     layout.set_ellipsize(Pango.EllipsizeMode.START);
+    if (center) layout.set_alignment(Pango.Alignment.CENTER);
   }
   color(cr, rgb);
   cr.moveTo(x, y);
@@ -197,7 +198,7 @@ export default class VoicePanelExtension extends Extension {
     cr.setOperator(Cairo.Operator.CLEAR);
     cr.paint();
     cr.setOperator(Cairo.Operator.OVER);
-    rounded(cr, 1, 1, w - 2, HEIGHT - 2, f.radius - 1);
+    rounded(cr, 1, 1, w - 2, panelHeight(f) - 2, f.radius - 1);
     color(cr, p[0]);
     cr.fillPreserve();
     color(cr, p[2]);
@@ -239,33 +240,30 @@ export default class VoicePanelExtension extends Extension {
       rounded(cr, 70 + (index * (w - 198)) / 55, 32 - height / 2, 3.5, height, 1.75);
       cr.fill();
     }
+    const zh = GLib.get_language_names()[0].startsWith('zh');
     const states = {
-      listening: '录音中',
-      connecting: '录音缓存',
-      'edit-connecting': '指令缓存',
-      'edit-listening': '听取指令',
-      'edit-pausing': '识别指令',
-      'edit-processing': '修改中',
-      pausing: '收尾中',
-      'needs-config': '需设置'
+      listening: zh ? '录音中' : 'Recording',
+      connecting: zh ? '录音缓存' : 'Buffering',
+      'edit-connecting': zh ? '指令缓存' : 'Buffering',
+      'edit-listening': zh ? '听取指令' : 'Listening',
+      'edit-pausing': zh ? '识别指令' : 'Decoding',
+      'edit-processing': zh ? '修改中' : 'Editing',
+      pausing: zh ? '收尾中' : 'Finishing',
+      'needs-config': zh ? '需设置' : 'Setup'
     };
     rounded(cr, w - 102, 20, 80, 25, 12.5);
     color(cr, f.state === 'listening' ? p[9] : p[8]);
     cr.fill();
-    label(cr, states[f.state], w - 85, 23, 13, f.state === 'listening' ? p[10] : p[7]);
-    rounded(cr, 20, 58, w - 40, 43, 9);
-    color(cr, p[1]);
-    cr.fill();
-    label(
-      cr,
-      f.text || '等待语音识别…',
-      34,
-      68,
-      f.fontSize,
-      f.text ? p[3] : p[4],
-      Math.floor(w - 138)
-    );
-    label(cr, `${f.words} / 20`, w - 82, 71, 12, p[4]);
+    label(cr, states[f.state], w - 102, 23, 13, f.state === 'listening' ? p[10] : p[7], 80, true);
+    if (f.slim) cr.translate(0, -60);
+    else {
+      rounded(cr, 20, 58, w - 40, 43, 9);
+      color(cr, p[1]);
+      cr.fill();
+      label(cr, f.text || (zh ? '等待语音识别…' : 'Waiting for speech…'),
+        34, 68, f.fontSize, f.text ? p[3] : p[4], Math.floor(w - 138));
+      if (f.text) label(cr, `${f.words} / 20`, w - 82, 71, 12, p[4]);
+    }
     const compact = w < 620;
     let x = 24;
     const key = (name, hint, keyWidth, hintWidth) => {
@@ -276,18 +274,25 @@ export default class VoicePanelExtension extends Extension {
       label(cr, hint, x + keyWidth + 8, 119, 12, p[4]);
       x += keyWidth + hintWidth + (compact ? 16 : 28);
     };
+    const toggle = compact ? (zh ? '启停' : 'Toggle') : (zh ? '暂停 / 恢复' : 'Pause / resume');
     key(
       compact ? '⇧ Space' : 'Shift + Space',
-      f.state === 'needs-config' ? '重试' : compact ? '启停' : '暂停 / 恢复',
+      f.state === 'needs-config' ? (zh ? '重试' : 'Retry') : toggle,
       compact ? 62 : 96,
-      compact ? 30 : 70
+      compact ? 44 : 104
     );
-    if (f.state === 'needs-config')
-      label(cr, '请打开设置检查 Portal 连接与识别档案', x, 119, 12, p[4], Math.floor(w - x - 24));
-    else {
-      key('Enter', '收尾', compact ? 42 : 46, 30);
-      key('Esc', '取消', compact ? 32 : 34, 30);
-      if (w >= 720) label(cr, 'Alt + Z 也可启停', x, 119, 11, p[4], Math.floor(w - x - 24));
+    if (f.state === 'needs-config') {
+      const hint = zh
+        ? '请打开设置检查 Portal 连接与识别档案'
+        : 'Check your Portal connection and profile in Settings';
+      label(cr, hint, x, 119, 12, p[4], Math.floor(w - x - 24));
+    } else {
+      key('Enter', zh ? '收尾' : 'Finish', compact ? 42 : 46, 44);
+      key('Esc', zh ? '取消' : 'Cancel', compact ? 32 : 34, 44);
+      if (w >= 720) {
+        const hint = zh ? 'Alt + Z 也可启停' : 'Alt + Z also toggles recording';
+        label(cr, hint, x, 119, 11, p[4], Math.floor(w - x - 24));
+      }
     }
     cr.$dispose();
   }

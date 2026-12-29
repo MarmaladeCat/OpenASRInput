@@ -8,6 +8,15 @@
 #include <fcitx/text.h>
 
 namespace openasrinput {
+namespace {
+std::string noticeText(const std::string &message) {
+    return (chineseUI() ? "语音输入未开始\n" : "Dictation did not start\n") + message;
+}
+fcitx::Text noticeHint() {
+    return fcitx::Text(chineseUI() ? "打开 OpenASRInput 设置 / Portal 管理页 · Shift+Space 重试"
+                                  : "Check Input or Portal settings · Shift+Space to retry");
+}
+} // namespace
 
 CursorBridge::~CursorBridge() {
     dismissNotice();
@@ -33,9 +42,8 @@ void CursorBridge::configurePanel(const PanelStyle &style) {
                 ic->inputPanel().setAuxDown(fcitx::Text());
                 panel_->show(panelContext(ic), noticeMessage_, "", "needs-config");
             } else {
-                ic->inputPanel().setAuxUp(fcitx::Text("语音输入未开始\n" + noticeMessage_));
-                ic->inputPanel().setAuxDown(
-                    fcitx::Text("打开 OpenASRInput 设置 / Portal 管理页 · Shift+Space 重试"));
+                ic->inputPanel().setAuxUp(fcitx::Text(noticeText(noticeMessage_)));
+                ic->inputPanel().setAuxDown(noticeHint());
             }
             ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel, true);
         }
@@ -46,7 +54,7 @@ void CursorBridge::refreshPanelContext(fcitx::InputContext *context) {
     if (!panel_)
         return;
     if (owns(context))
-        panel_->show(panelContext(context), displayText_, displayWave_, displayState_);
+        panel_->show(panelContext(context), displayText_, displayWave_, displayState_, slim_);
     else if (noticeContext_.get() == context && context->hasFocus())
         panel_->show(panelContext(context), noticeMessage_, "", "needs-config");
 }
@@ -124,6 +132,7 @@ std::string CursorBridge::begin(fcitx::InputContext *context) {
     lease_ = std::to_string(++epoch_);
     revision_ = 0;
     displayText_.clear();
+    clientText_.clear();
     displayWave_.clear();
     displayState_.clear();
     preview_ = {};
@@ -141,7 +150,7 @@ void CursorBridge::installPanelCallback(fcitx::InputContext *context) {
     if (panel_ && panel_->available(panelContext(context))) {
         compat::setPanelCallback(context->inputPanel(), [this](fcitx::InputContext *ic) {
             if (owns(ic)) {
-                panel_->show(panelContext(ic), displayText_, displayWave_, displayState_);
+                panel_->show(panelContext(ic), displayText_, displayWave_, displayState_, slim_);
             } else {
                 panel_->hide();
             }
@@ -164,9 +173,8 @@ std::string CursorBridge::showNotice(const std::string &lease, const std::string
     const bool directPanel =
         panel_ && (panel_->suppressed() || panel_->available(panelContext(ic)));
     if (!directPanel) {
-        ic->inputPanel().setAuxUp(fcitx::Text("语音输入未开始\n" + message));
-        ic->inputPanel().setAuxDown(
-            fcitx::Text("打开 OpenASRInput 设置 / Portal 管理页 · Shift+Space 重试"));
+        ic->inputPanel().setAuxUp(fcitx::Text(noticeText(message)));
+        ic->inputPanel().setAuxDown(noticeHint());
     }
     if (directPanel) {
         compat::setPanelCallback(ic->inputPanel(), NoticeCallback{this});
@@ -209,7 +217,7 @@ void CursorBridge::dismissNotice(fcitx::InputContext *context, bool cancelTimer)
         // Never erase a RIME composition that may have superseded this notice.
         if (ic->inputPanel().clientPreedit().empty() && ic->inputPanel().preedit().empty() &&
             (!ic->inputPanel().candidateList() || ic->inputPanel().candidateList()->size() == 0) &&
-            ic->inputPanel().auxUp().toString() == "语音输入未开始\n" + noticeMessage_) {
+            ic->inputPanel().auxUp().toString() == noticeText(noticeMessage_)) {
             ic->inputPanel().reset();
             compat::setPanelCallback(ic->inputPanel(), noticePreviousCallback_);
             changed = true;
@@ -234,25 +242,32 @@ bool CursorBridge::owns(fcitx::InputContext *context) const {
 }
 
 std::string CursorBridge::show(const std::string &lease, uint64_t revision, const std::string &text,
-                               const std::string &wave, const std::string &state) {
+                               const std::string &wave, const std::string &state,
+                               const std::string &mode) {
     if (!valid(lease)) {
         return "stale";
     }
-    if (!fcitx::utf8::validate(text) || !fcitx::utf8::validate(wave) ||
+    if ((mode != "inline" && mode != "both" && mode != "panel") ||
+        !fcitx::utf8::validate(text) || !fcitx::utf8::validate(wave) ||
         !fcitx::utf8::validate(state)) {
         return "failed";
     }
     if (revision <= revision_) {
         return "accepted";
     }
+    const std::string empty;
+    const auto &client = mode == "panel" || editing_ ? empty : text;
+    slim_ = mode == "inline" && !editing_;
+    const auto &display = slim_ ? empty : text;
     const bool textChanged =
-        revision_ == 0 || displayText_ != text ||
-        (!text.empty() && context_.get()->inputPanel().clientPreedit().empty());
+        revision_ == 0 || clientText_ != client ||
+        (!client.empty() && context_.get()->inputPanel().clientPreedit().empty());
     revision_ = revision;
-    if (displayText_ != text) {
-        preview_ = previewBuffer(text);
+    if (displayText_ != display) {
+        preview_ = previewBuffer(display);
     }
-    displayText_ = text;
+    displayText_ = display;
+    clientText_ = client;
     displayWave_ = wave;
     displayState_ = state;
     render(textChanged);
@@ -262,12 +277,12 @@ std::string CursorBridge::show(const std::string &lease, uint64_t revision, cons
 void CursorBridge::render(bool updateClientPreedit) {
     auto *ic = context_.get();
     if (!editing_ && updateClientPreedit &&
-        (!displayText_.empty() || !ic->inputPanel().clientPreedit().empty())) {
+        (!clientText_.empty() || !ic->inputPanel().clientPreedit().empty())) {
         // GTK can commit cached preedit before forwarding Reset or FocusOut.
         // ASR previews never authorize such client-side commits.
-        fcitx::Text preedit(displayText_, fcitx::TextFormatFlags(fcitx::TextFormatFlag::Underline) |
+        fcitx::Text preedit(clientText_, fcitx::TextFormatFlags(fcitx::TextFormatFlag::Underline) |
                                               fcitx::TextFormatFlag::DontCommit);
-        preedit.setCursor(static_cast<int>(displayText_.size()));
+        preedit.setCursor(static_cast<int>(clientText_.size()));
         ic->inputPanel().setClientPreedit(preedit);
         ic->updatePreedit();
     }
@@ -281,12 +296,15 @@ void CursorBridge::render(bool updateClientPreedit) {
         ic->inputPanel().setAuxUp(fcitx::Text());
         ic->inputPanel().setAuxDown(fcitx::Text());
         ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel, true);
-        panel_->show(panelContext(ic), displayText_, displayWave_, displayState_);
+        panel_->show(panelContext(ic), displayText_, displayWave_, displayState_, slim_);
     } else {
-        ic->inputPanel().setAuxUp(
-            fcitx::Text("语音 " + displayWave_ + "\n" +
-                        (preview_.text.empty() ? "等待语音识别…" : preview_.text)));
-        ic->inputPanel().setAuxDown(fcitx::Text("Shift+Space 暂停/恢复 · Enter 收尾 · Esc 取消"));
+        const bool zh = chineseUI();
+        const char *waiting = zh ? "等待语音识别…" : "Waiting for speech…";
+        const auto row = slim_ ? "" : "\n" + (preview_.text.empty() ? waiting : preview_.text);
+        ic->inputPanel().setAuxUp(fcitx::Text((zh ? "语音 " : "Voice ") + displayWave_ + row));
+        ic->inputPanel().setAuxDown(fcitx::Text(
+            zh ? "Shift+Space 暂停/恢复 · Enter 收尾 · Esc 取消"
+               : "Shift+Space Pause / resume · Enter Finish · Esc Cancel"));
         ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
     }
 }
@@ -321,6 +339,7 @@ std::string CursorBridge::commit(const std::string &lease, const std::string &co
     ic->inputPanel().setClientPreedit(fcitx::Text());
     ic->inputPanel().setPreedit(fcitx::Text());
     displayText_.clear();
+    clientText_.clear();
     preview_ = {};
     if (!editing_ && hadPreedit)
         ic->updatePreedit();
@@ -378,6 +397,7 @@ void CursorBridge::clear(const std::string &lease) {
     revision_ = 0;
     previousPanelCallback_ = {};
     displayText_.clear();
+    clientText_.clear();
     displayWave_.clear();
     displayState_.clear();
     editing_ = false;

@@ -1,0 +1,4 @@
+#!/bin/sh
+if [ "$1" = remove ]; then
+    sh /usr/lib/openasrinput/desktop-links remove || true
+fi

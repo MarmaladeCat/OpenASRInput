@@ -4,6 +4,7 @@ import asyncio
 import os
 
 from ..infrastructure.platform_support import config_home, exclusive_lock
+from .audio_devices import default_device
 
 
 def capture_for_platform(device=None):
@@ -59,16 +60,25 @@ class AudioCapture:
     async def start(self):
         if self.process is not None:
             raise RuntimeError("capture already started")
+        # Pin a microphone rather than allowing stream restore to redirect
+        # generic 'parec' streams to a different app's source (e.g. a monitor).
+        source = self.device or await default_device()
+        if not source or source.endswith(".monitor") or source == "@DEFAULT_MONITOR@":
+            raise ValueError("麦克风不可用或无法确认身份，请检查系统默认输入设备；不能使用扬声器监听源。")
         command = [
             "parec",
+            "--client-name=OpenASRInput",
+            "--stream-name=OpenASRInput",
+            # A shared recording stream, not a call: don't trigger phone-role
+            # ducking or automatic communications profile switches.
+            "--property=media.role=production",
+            "--device=" + source,
             "--raw",
             "--format=s16le",
             "--rate=16000",
             "--channels=1",
             "--latency-msec=20",
         ]
-        if self.device:
-            command.append("--device=" + self.device)
         self.process = await asyncio.create_subprocess_exec(
             *command,
             stdout=asyncio.subprocess.PIPE,

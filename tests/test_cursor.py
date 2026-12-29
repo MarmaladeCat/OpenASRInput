@@ -67,6 +67,7 @@ class CursorTests(unittest.TestCase):
         self.event("transcript.partial", utteranceId="u1", revision=1, text="工圆")
         self.core.drain()
         self.assertEqual(self.host.cursor_frame.text, "工圆")
+        self.assertEqual(self.host.cursor_frame.presentation, "panel")
         self.event("transcript.partial", utteranceId="u1", revision=2, text="公园。")
         self.core.drain()
         self.assertEqual(self.host.cursor_frame.text, "公园。")
@@ -76,11 +77,40 @@ class CursorTests(unittest.TestCase):
         self.assertEqual(self.host.cursor_frame.text, "")
         self.assertEqual([row[2] for row in self.host.commits], ["公园。"])
 
+    def test_both_removes_only_finished_draft_and_preserves_later_preview(self):
+        self.core.presentation = "both"
+        self.event("transcript.partial", utteranceId="one", revision=1, text="工圆")
+        self.event("transcript.partial", utteranceId="two", revision=1, text="见面")
+        self.core.drain()
+        self.assertEqual(self.host.cursor_frame.presentation, "both")
+        self.assertEqual(self.host.cursor_frame.text, "工圆见面")
+        self.event("transcript.final", utteranceId="one", revision=2, text="公园")
+        self.core.drain()
+        self.assertEqual(self.host.cursor_frame.text, "见面")
+        self.core.cancel()
+        self.core.drain()
+        self.assertEqual([row[2] for row in self.host.commits], ["公园"])
+
     def test_waveform_is_separate_from_application_preedit(self):
         self.core.on_audio(self.core.generation, struct.pack("<320h", *([16000] * 320)))
         self.core.drain()
         self.assertIn("▆", self.host.cursor_frame.waveform)
         self.assertEqual(self.host.cursor_frame.text, "")
+        self.assertEqual(self.host.commits, [])
+
+    def test_edit_instructions_stay_in_panel_even_for_inline_dictation(self):
+        self.core.cancel()
+        self.core.drain()
+        self.host.selected_text = "需要保留的选区"
+        self.core.toggle(command=True)
+        self.core.presentation = "inline"
+        self.core.bind_session(self.core.generation, "s1")
+        self.seq = 0
+        self.event("session.ready", audio=AUDIO, finalizeTimeoutMs=1000)
+        self.event("transcript.partial", utteranceId="command", revision=1, text="翻译为英文")
+        self.core.drain()
+        self.assertEqual(self.host.cursor_frame.presentation, "panel")
+        self.assertEqual(self.host.cursor_frame.text, "翻译为英文")
         self.assertEqual(self.host.commits, [])
 
     def test_focus_change_removes_display_and_never_moves_it_to_new_input(self):

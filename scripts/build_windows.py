@@ -444,15 +444,7 @@ def wix(payload, filename):
         shortcuts,
         "Shortcut",
         Id="StartInput",
-        Name="OpenASRInput",
-        Target="[INSTALLDIR]OpenASRInput.exe",
-        WorkingDirectory="INSTALLDIR",
-    )
-    element(
-        shortcuts,
-        "Shortcut",
-        Id="Settings",
-        Name="OpenASRInput Settings",
+        Name="openasrinput",
         Arguments="--settings",
         Target="[INSTALLDIR]OpenASRInput.exe",
         WorkingDirectory="INSTALLDIR",
@@ -463,6 +455,7 @@ def wix(payload, filename):
         Id="DesktopInput",
         Directory="DesktopFolder",
         Name="OpenASRInput",
+        Arguments="--settings",
         Target="[INSTALLDIR]OpenASRInput.exe",
         WorkingDirectory="INSTALLDIR",
     )

@@ -217,6 +217,17 @@ class DaemonTests(PortalFixture, unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: not self.daemon.tasks)
         self.assertEqual(b"".join(self.pcm), AudioProcessor(2, 70).process(prefix + tail))
 
+    async def test_burst_of_stop_time_revisions_does_not_queue_one_native_call_per_token(self):
+        self.end_mode = "burst"
+        await self.daemon.action("toggle")
+        await self.until(lambda: self.daemon.core.state == "listening")
+        await self.daemon.action("pause")
+        await self.until(lambda: not self.daemon.tasks)
+        self.assertEqual(self.daemon.core.ledger.seq, 67)
+        self.assertLess(sum(bool(frame.text) for frame in self.host.cursor_updates), 64)
+        self.assertEqual([row[2] for row in self.host.commits], ["模拟定稿。"])
+        self.assertEqual(self.daemon.core.state, "paused")
+
     async def test_enter_flushes_remaining_final_once_and_does_not_resume(self):
         await self.daemon.action("toggle")
         await self.until(lambda: self.daemon.core.state == "listening" and len(self.pcm) == 1)

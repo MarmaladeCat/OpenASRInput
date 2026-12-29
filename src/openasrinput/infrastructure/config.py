@@ -12,8 +12,9 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..presentation.themes import THEMES
+from ..presentation.themes import THEMES, validate_custom
 from .audio_profiles import validate_profiles
+from .endpoint import same_origin
 from .model_cards import fingerprint, merge_cards, normalize_editor, require_complete
 from .platform_support import (
     config_home,
@@ -64,8 +65,9 @@ DEFAULTS = {
             socket_default(),
         )
     },
-    "input": {"keyboardInlinePreedit": True, "framework": "auto"},
-    "settings": {"theme": "material", "colorMode": "light", "timeoutMinutes": 20},
+    "input": {"keyboardInlinePreedit": True, "framework": "auto", "presentation": "panel"},
+    "settings": {"theme": "evergreen", "colorMode": "light", "timeoutMinutes": 20},
+    "themes": {"custom": {}, "installed": [], "migrated": False},
 }
 EDITABLE = {
     "portal": {"url", "apiKey", "profileId", "clearApiKey", "cards", "activePortalCardId"},
@@ -82,8 +84,9 @@ EDITABLE = {
         "transparency",
     },
     "settings": {"theme", "colorMode", "timeoutMinutes"},
+    "themes": {"custom", "installed", "migrated"},
     "runtime": {"socketPath"},
-    "input": {"keyboardInlinePreedit", "framework"},
+    "input": {"keyboardInlinePreedit", "framework", "presentation"},
 }
 
 
@@ -131,7 +134,7 @@ def normalize(value):
     # Existing installations used one theme for both surfaces.
     if "settings" not in value and isinstance(value.get("overlay"), dict):
         for field in ("theme", "colorMode"):
-            if field in value["overlay"]:
+            if field in value["overlay"] and value["overlay"][field] != "settings":
                 config["settings"][field] = value["overlay"][field]
     # Preserve existing draft/extension fields, while validating operational fields.
     for key, section in value.items():
@@ -141,6 +144,19 @@ def normalize(value):
             config[key].update(copy.deepcopy(section))
         else:
             config[key] = copy.deepcopy(section)
+    # The original web "Material" selector actually rendered Evergreen.
+    if "themes" not in value and config["settings"]["theme"] == "material":
+        config["settings"]["theme"] = "evergreen"
+    custom = config["themes"]["custom"]
+    installed = config["themes"]["installed"]
+    if (not isinstance(installed, list) or len(installed) > len(THEMES)
+            or any(not isinstance(key, str) or key not in THEMES for key in installed)
+            or len(set(installed)) != len(installed)):
+        raise ValueError("自定义主题无效")
+    validate_custom(custom)
+    if type(config["themes"]["migrated"]) is not bool:
+        raise ValueError("自定义主题无效")
+    themes = THEMES.keys() | custom.keys()
     if type(config["schemaVersion"]) is not int or config["schemaVersion"] != 1:
         raise ValueError("不支持的配置版本")
     portal, audio, overlay, runtime = (
@@ -167,7 +183,7 @@ def normalize(value):
     if (
         not isinstance(overlay["theme"], str)
         or not isinstance(overlay["colorMode"], str)
-        or overlay["theme"] not in THEMES
+        or overlay["theme"] not in themes | {"settings"}
         or overlay["colorMode"] not in {"light", "dark"}
     ):
         raise ValueError("请选择支持的主题和亮暗模式")
@@ -188,7 +204,7 @@ def normalize(value):
     _number(settings["timeoutMinutes"], 0, 525600, "设置页面有效期（分钟）", integer=True)
     if (
         not isinstance(settings["theme"], str)
-        or settings["theme"] not in THEMES
+        or settings["theme"] not in themes
         or not isinstance(settings["colorMode"], str)
         or settings["colorMode"] not in {"light", "dark"}
     ):
@@ -200,15 +216,17 @@ def normalize(value):
         raise ValueError("当前语音缓冲固定为 20 词")
     if type(config["input"]["keyboardInlinePreedit"]) is not bool:
         raise ValueError("普通键盘内联预编辑选项无效")
+    if config["input"]["presentation"] not in ("inline", "both", "panel"):
+        raise ValueError("语音识别显示方式无效")
     if config["input"]["framework"] not in ("auto", "ibus", "fcitx4", "fcitx5"):
         raise ValueError("输入框架必须是 auto、ibus、fcitx4 或 fcitx5")
     if (
         not isinstance(runtime["socketPath"], str)
         or not Path(runtime["socketPath"]).is_absolute()
-        or (os.name != "nt" and len(os.fsencode(runtime["socketPath"])) >= 108)
+        or (os.name != "nt" and len(os.fsencode(runtime["socketPath"] + ".fcitx5")) >= 108)
         or "\x00" in runtime["socketPath"]
     ):
-        raise ValueError("桥接 socket 需要填写长度小于 108 字节的绝对路径")
+        raise ValueError("桥接 socket 需要填写不超过 100 字节的绝对路径（预留框架后缀）")
     return config
 
 
@@ -417,7 +435,9 @@ class ConfigStore:
                             "profileId": "",
                         },
                     )
-                    card = merge_portal_cards([{**original, **fields}], [original])[0]
+                    if "url" in fields and not same_origin(original["url"], fields["url"]):
+                        fields.setdefault("profileId", "")
+                    card = merge_portal_cards([{**original, "apiKey": "", **fields}], [original])[0]
                     fields = {
                         "cards": [
                             card if item["id"] == original["id"] else item
@@ -437,6 +457,8 @@ class ConfigStore:
                     if len(existing) > 1 or any(card["id"] != "legacy" for card in existing):
                         raise ValueError("文本模型设置已升级为模型卡，请重新打开设置页面")
                     config[name].pop("cards", None)
+                    if "url" in fields and not same_origin(config[name]["url"], fields["url"]):
+                        config[name]["apiKey"] = ""
             if name in {"portal", "textEdit"}:
                 clear = fields.pop("clearApiKey", False)
                 if type(clear) is not bool:
@@ -482,7 +504,7 @@ class ConfigStore:
                 if not backup.exists():
                     atomic_json(backup, json.loads(self.path.read_bytes()))
             atomic_json(self.path, config)
-        return self.public()
+            return self.public()
 
     def status(self):
         try:

@@ -11,6 +11,7 @@ from collections import deque
 from pathlib import Path
 
 from ..domain.bridge import Lease
+from ..presentation.native_notices import native_notice
 from ..presentation.themes import COLOR_FIELDS, palette
 
 
@@ -27,10 +28,15 @@ def process_flags():
     return {"creationflags": 0x08000000} if os.name == "nt" else {}
 
 
+class BridgeTimeout(RuntimeError):
+    """A late reply may still arrive; never retry a timed-out write."""
+
+
 class WindowsBridge:
     def __init__(self, command=None):
         self.process = subprocess.Popen(
             command or [helper_path()],
+            env={**os.environ, "OPENASRINPUT_LAUNCHER_PID": str(os.getpid())},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -40,6 +46,8 @@ class WindowsBridge:
         self.events = deque()
         self.errors = deque(maxlen=20)
         self.serial = 0
+        self.expired = set()
+        self.revoked = None
         self.on_settings = None
         self.on_remote_settings = None
         self.quit_requested = False
@@ -82,12 +90,17 @@ class WindowsBridge:
         try:
             value = self.lines.get(timeout=timeout)
         except queue.Empty:
-            raise RuntimeError("Windows 原生桥接响应超时") from None
+            raise BridgeTimeout("Windows 原生桥接响应超时") from None
         if value is None:
             raise RuntimeError("Windows 原生桥接已退出：" + " ".join(self.errors))
         return value
 
     def _event(self, value):
+        # Replies and events share stdout. Only discard a single reply for a
+        # known expired serial, whether polling or waiting for the next request.
+        if len(value) == 3 and value[0] in self.expired and value[1] in ("OK", "ERROR"):
+            self.expired.remove(value[0])
+            return True
         if value[:2] != ["0", "EVENT"] or len(value) != 3:
             return False
         if value[2] == "settings":
@@ -104,19 +117,26 @@ class WindowsBridge:
 
     def request(self, verb, *fields):
         self.serial += 1
+        serial = str(self.serial)
         self.process.stdin.write(
-            ("\t".join([str(self.serial), verb, *map(str, fields)]) + "\n").encode()
+            ("\t".join([serial, verb, *map(str, fields)]) + "\n").encode()
         )
         self.process.stdin.flush()
-        deadline = time.monotonic() + 3
+        # A verified character insertion can spend 2.4s confirming renderer
+        # changes, in addition to the selection and focus checks.
+        deadline = time.monotonic() + (5 if verb in {"COMMIT", "SHOW", "CLEAR"} else 3)
         while True:
             remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise RuntimeError("Windows 原生桥接响应超时")
-            value = self._line(remaining)
+            try:
+                if remaining <= 0:
+                    raise BridgeTimeout("Windows 原生桥接响应超时")
+                value = self._line(remaining)
+            except BridgeTimeout:
+                self.expired.add(serial)
+                raise
             if self._event(value):
                 continue
-            if len(value) != 3 or value[:2] != [str(self.serial), "OK"]:
+            if len(value) != 3 or value[:2] != [serial, "OK"]:
                 raise RuntimeError("Windows 桥接拒绝请求")
             return value[2]
 
@@ -143,7 +163,13 @@ class WindowsBridge:
             return {}
 
     def valid(self, lease):
-        return lease is not None and self.request("VALID", lease.lease_id) == "true"
+        if lease is None or lease == self.revoked:
+            return False
+        try:
+            return self.request("VALID", lease.lease_id) == "true"
+        except BridgeTimeout:
+            self.revoked = lease
+            return False
 
     def selection(self, lease):
         value = self.request("SELECTION", lease.lease_id)
@@ -156,7 +182,13 @@ class WindowsBridge:
         return bytes.fromhex(value).decode("utf-8")
 
     def submit(self, lease, commit_id, text):
-        result = self.request("COMMIT", lease.lease_id, commit_id, text.encode().hex())
+        if lease == self.revoked:
+            return "stale"
+        try:
+            result = self.request("COMMIT", lease.lease_id, commit_id, text.encode().hex())
+        except BridgeTimeout:
+            self.revoked = lease
+            result = "unknown"
         self.last_commit_error = (
             "Windows 未确认文字输入，请检查目标窗口权限；不会自动重复输入。"
             if result == "unknown"
@@ -165,26 +197,35 @@ class WindowsBridge:
         return result
 
     def show_cursor(self, lease, revision, frame):
-        return self.request(
-            "SHOW",
-            lease.lease_id,
-            revision,
-            frame.text.encode().hex(),
-            frame.waveform.encode().hex(),
-            frame.state.encode().hex(),
-        )
+        if lease == self.revoked:
+            return "stale"
+        try:
+            return self.request(
+                "SHOW",
+                lease.lease_id,
+                revision,
+                frame.text.encode().hex(),
+                frame.waveform.encode().hex(),
+                frame.state.encode().hex(),
+                *([frame.presentation] if frame.presentation else []),
+            )
+        except BridgeTimeout:
+            # SHOW may have already changed the editor. Allow CLEAR to roll
+            # back a verified preview, but never send another write on this lease.
+            self.revoked = lease
+            return "unknown"
 
     def clear_cursor(self, lease):
         return self.request("CLEAR", lease.lease_id)
 
     def show_notice(self, lease, message):
-        return self.request("NOTICE", lease.lease_id, message.encode().hex())
+        return self.request("NOTICE", lease.lease_id, native_notice(message).encode().hex())
 
     def configure_keyboard(self, enabled):
         return self.request("KEYBOARD_PREEDIT", "1" if enabled else "0")
 
     def configure_panel(self, settings):
-        colors = palette(settings["theme"], settings["colorMode"])
+        colors = settings.get("colors") or palette(settings["theme"], settings["colorMode"])
         return self.request(
             "THEME",
             settings["theme"] + ":" + settings["colorMode"],

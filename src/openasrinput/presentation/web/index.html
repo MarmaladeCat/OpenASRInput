@@ -15,6 +15,7 @@
         <p id="sign-in-hint"></p>
         <label><span id="sign-in-label"></span><input type="password" id="settings-password" maxlength="1024" autocomplete="current-password"></label>
         <label id="confirm-row"><span id="confirm-label"></span><input type="password" id="settings-confirm" maxlength="1024" autocomplete="new-password"></label>
+        <label id="remember-row" class="checkbox" hidden><input type="checkbox" id="remember-password"><span id="remember-label"></span></label>
         <p role="alert"></p>
         <button type="submit" class="primary" id="sign-in"></button>
         <button type="button" id="cancel-settings"></button>
@@ -58,6 +59,10 @@
           >
             <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4"/></svg>外观
           </button>
+          <button role="tab" id="tab-panel" data-page="panel" aria-controls="page-panel"
+            aria-selected="false" tabindex="-1">
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><rect x="1" y="3" width="18" height="14" rx="3"/><path d="M5 9v2m3-4v6m4-5v4m3-3v2"/></svg>输入面板
+          </button>
           <button
             role="tab"
             id="tab-audio"
@@ -80,6 +85,16 @@
           </button>
           <button
             role="tab"
+            id="tab-hotwords"
+            data-page="hotwords"
+            aria-controls="page-hotwords"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M5 2h10v16l-5-3-5 3ZM8 6h4M8 9h4"/></svg>个人热词
+          </button>
+          <button
+            role="tab"
             id="tab-text-edit"
             data-page="text-edit"
             aria-controls="page-text-edit"
@@ -96,17 +111,17 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><rect x="1" y="4" width="18" height="12" rx="3"/><path d="M5 8h1m3 0h1m3 0h1m-9 4h1m3 0h6"/></svg>输入与快捷键
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M1 5h10M6 2v3m3 0c-1 5-4 8-8 10M3 8l5 5m1 5 5-12 5 12m-8-4h6"/></svg>输入法
           </button>
           <button
             role="tab"
-            id="tab-hotwords"
-            data-page="hotwords"
-            aria-controls="page-hotwords"
+            id="tab-shortcuts"
+            data-page="shortcuts"
+            aria-controls="page-shortcuts"
             aria-selected="false"
             tabindex="-1"
           >
-            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M5 2h10v16l-5-3-5 3ZM8 6h4M8 9h4"/></svg>个人热词
+            <svg class="navigation-icon" aria-hidden="true" viewBox="0 0 20 20"><rect x="1" y="4" width="18" height="12" rx="3"/><path d="M5 8h1m3 0h1m3 0h1m-9 4h1m3 0h6"/></svg>快捷键
           </button>
           <button
             role="tab"
@@ -123,7 +138,7 @@
             <div class="daemon-connection" role="status">
               <span id="daemon-dot" class="dot"></span><span id="daemon-state">正在读取状态</span>
             </div>
-            <span class="version">OpenASRInput · v1.14.0</span>
+            <span class="version">OpenASRInput · v1.4.0</span>
           </div>
         </aside>
         <main id="settings-body">
@@ -135,12 +150,7 @@
               <h3>设置页面主题</h3>
               <div class="two-columns">
                 <label
-                  >主题<select id="settings-theme">
-                    <option value="github">GitHub</option>
-                    <option value="material">Material</option>
-                    <option value="nord">Nord · 冰川蓝</option>
-                    <option value="rose-pine">Rosé Pine · 松木玫瑰</option>
-                  </select></label
+                  >主题<select id="settings-theme"></select></label
                 >
                 <label
                   >亮暗模式<select id="settings-color-mode">
@@ -149,14 +159,24 @@
                   </select></label
                 >
               </div>
-              <button type="button" data-theme-store="input" translate="no">Themes</button>
-              <label
-                >页面有效期（分钟）<input id="settings-timeout" type="number" min="0" max="525600" step="1"
-              /></label>
-              <p class="hint">
-                默认 20 分钟，0 表示不限时。修改有效期并保存后，本页重新计时；刷新和普通操作不会续期。到期关闭页面，未保存的修改会丢失。
-              </p>
-              <p class="hint"><span>本页到期时间：</span><span id="settings-session-deadline"></span></p>
+              <button type="button" data-theme-store="input" translate="no">Manage themes</button>
+              <p class="hint">可从本地文件导入主题。输入面板可以跟随页面主题，也可以单独选择。</p>
+              <button type="button" id="open-panel">调整输入面板</button>
+            </div>
+          </section>
+          <section id="page-panel" role="tabpanel" aria-labelledby="tab-panel" hidden>
+            <div class="page-heading">
+              <h2>输入面板</h2>
+            </div>
+            <div class="section">
+              <label>语音识别显示方式
+                <select id="voice-presentation" aria-describedby="presentation-help">
+                  <option value="inline">仅在输入框预览</option>
+                  <option value="both">在面板和输入框同时预览</option>
+                  <option value="panel" selected>仅在面板预览，定稿后输入（默认）</option>
+                </select>
+              </label>
+              <p class="hint" id="presentation-help">初稿可能随识别结果修正。仅在输入框预览时，面板只显示波形和提示。保存后从下一轮录音生效。</p>
             </div>
             <div class="section">
               <h3>输入面板主题</h3>
@@ -192,12 +212,7 @@
               </p>
               <div class="two-columns">
                 <label
-                  >主题（配色）<select id="theme">
-                    <option value="github">GitHub</option>
-                    <option value="material">Material</option>
-                    <option value="nord">Nord · 冰川蓝</option>
-                    <option value="rose-pine">Rosé Pine · 松木玫瑰</option>
-                  </select></label
+                  >主题（配色）<select id="theme"></select></label
                 ><label
                   >亮暗模式<select id="color-mode">
                     <option value="light">亮色</option>
@@ -211,7 +226,8 @@
                 <h3>语音面板预览</h3>
                 <span class="chip" id="preview-layout-label">三行 · 20 词缓冲</span>
               </div>
-              <div class="preview-stage">
+              <button type="button" id="show-preview" aria-controls="preview-stage">预览 3 秒</button>
+              <div class="preview-stage" id="preview-stage" hidden>
                 <div id="voice-preview" class="voice-card" aria-label="语音面板外观预览">
                   <div class="voice-top">
                     <span class="microphone">♩</span>
@@ -219,16 +235,17 @@
                     <span class="record-state">效果预览</span>
                   </div>
                   <div class="voice-buffer">
-                    <span>今天我们一起测试语音输入的全新外观。</span
+                    <span id="preview-sample">今天我们一起测试语音输入的全新外观。</span
                     ><span class="word-count" id="preview-word-count">10 / 20</span>
                   </div>
                   <div class="voice-hints" id="preview-linux-keys">
-                    <kbd>Shift + Space</kbd><span>暂停 / 恢复</span><kbd>Enter</kbd><span>收尾</span
+                    <kbd>Shift + Space</kbd><span>开始 / 结束</span><kbd>Enter</kbd><span>收尾</span
                     ><kbd>Esc</kbd><span>取消</span>
                   </div>
                 </div>
               </div>
-              <p class="hint">仅外观预览，不访问麦克风。保存后，正在运行的原生面板会自动更新。</p>
+              <p data-panel-warning role="status" hidden></p>
+              <p class="hint">调整缩放或点击预览，在此窗口中显示 3 秒。示例不使用麦克风。</p>
               <div class="two-columns">
                 <label
                   >面板缩放<select id="scale">
@@ -259,6 +276,17 @@
                 >圆角 <span id="radius-value" class="value"></span
                 ><input id="radius" type="range" min="8" max="24" step="1"
               /></label>
+            </div>
+            <div class="section">
+              <h3>语音面板</h3>
+              <ol>
+                <li>第一行：语音波形与状态</li>
+                <li id="preview-size-text">第二行：最近 20 词，左到右更新</li>
+                <li>快捷键提示</li>
+              </ol>
+              <p class="hint" id="preview-policy">
+                中文按 ICU 词典分词。20 词限制只影响面板显示，完整预编辑和最终上屏内容不截断。
+              </p>
             </div>
           </section>
           <section id="page-hotwords" role="tabpanel" aria-labelledby="tab-hotwords" hidden>
@@ -452,13 +480,18 @@
                       autocomplete="off"
                       maxlength="100"
                   /></label>
-                  <select data-role="profiles" aria-label="选择此卡的识别配置" hidden></select>
                 </div>
+                <label class="checkbox" hidden><input type="checkbox" name="clearApiKey" />清除已保存的接入 Key</label>
+                <details>
+                  <summary>识别配置</summary>
+                  <div data-role="profiles" class="profile-list"></div>
+                </details>
                 <div class="model-card-actions">
-                  <button data-action="test" type="button">测试状态与时延</button
+                  <button data-action="test" type="button">测试并刷新配置</button
                   ><button data-action="save" type="submit" class="primary">保存此卡</button
                   ><button data-action="use" type="button">使用此 Portal</button
                   ><button data-action="delete" type="button" class="danger">删除</button>
+                  <a data-role="admin" target="_blank" rel="noreferrer">打开 Portal 管理页 ↗</a>
                 </div>
                 <p data-role="result" class="hint" role="status">尚未测试</p>
                 <p class="hint">
@@ -467,39 +500,6 @@
                 </p>
               </form>
             </template>
-            <div class="section">
-              <h3>当前连接快捷设置</h3>
-              <p class="hint">
-                仅修改当前使用卡；无当前卡时保存为原 Portal 连接。推荐在上方逐卡管理。
-              </p>
-              <label
-                >Portal 地址<input
-                  id="portal-url"
-                  type="url"
-                  placeholder="http://127.0.0.1:10087"
-                  spellcheck="false" /></label
-              ><label
-                >Portal 接入 Key<input
-                  id="portal-key"
-                  type="password"
-                  autocomplete="new-password"
-                  placeholder="填写接入 Key" /></label
-              ><label class="checkbox"
-                ><input id="clear-key" type="checkbox" />清除已保存的接入 Key</label
-              >
-              <div class="actions">
-                <button id="portal-test" class="primary" type="button">测试并刷新配置</button
-                ><a id="portal-admin" class="button" href="#" target="_blank" rel="noreferrer"
-                  >打开 Portal 管理页 ↗</a
-                >
-              </div>
-              <p id="portal-status" class="hint" role="status">
-                填写连接信息后，可以测试尚未保存的表单。
-              </p>
-              <h3>识别配置</h3>
-              <p class="hint">选择“跟随 Portal 默认”或指定配置卡片，保存后在下一轮录音生效。</p>
-              <div id="profile-list" class="profile-list"></div>
-            </div>
           </section>
           <section id="page-text-edit" role="tabpanel" aria-labelledby="tab-text-edit" hidden>
             <div class="page-heading">
@@ -602,7 +602,7 @@
           </template>
           <section id="page-input" role="tabpanel" aria-labelledby="tab-input" hidden>
             <div class="page-heading">
-              <h2>输入与快捷键</h2>
+              <h2>输入法</h2>
               <p id="input-description">与雾凇配合的语音专用模式。</p>
             </div>
             <div class="section" id="keyboard-native-section">
@@ -622,29 +622,33 @@
                 共用自定义面板；Alt+Z 选区修改需要应用通过输入法提供完整选区，修改前会重新核验目标。
               </p>
               <label class="checkbox"
-                ><input id="keyboard-inline" type="checkbox" />普通雾凇键盘输入使用内联预编辑</label
+                ><input id="keyboard-inline" type="checkbox" />普通键盘内联预编辑（仅 Fcitx5 的 Rime）</label
               >
               <p class="hint">
                 若某些输入框选词后出现“重复重复”，可关闭此选项：普通拼音预览留在候选面板，减少客户端重复提交预编辑的兼容问题。语音预编辑不受影响。保存后立即生效，停止软件后恢复原行为。
               </p>
             </div>
+            <div class="section">
+              <div id="socket-section">
+                <label
+                  >原生桥接 socket 路径<input id="socket-path" type="text" spellcheck="false"
+                /></label>
+                <p class="hint">
+                  与 OPENASRINPUT_SOCKET 保持一致，下次启动输入服务时生效。
+                </p>
+              </div>
+            </div>
+          </section>
+          <section id="page-shortcuts" role="tabpanel" aria-labelledby="tab-shortcuts" hidden>
+            <div class="page-heading">
+              <h2>快捷键</h2>
+            </div>
             <div class="shortcut-list">
               <div><kbd>Shift + Space</kbd><span>开始、结束普通语音输入</span></div>
-              <div><kbd>Linux Alt+Z / Windows Alt+X</kbd><span>有选区：语音指令修改；无选区或无法读取：普通语音输入</span></div>
+              <div><kbd id="selection-hotkey">Alt+Z</kbd><span>有选区：语音指令修改；无选区或无法读取：普通语音输入</span></div>
               <div id="linux-extra-keys">
                 <kbd>Enter</kbd><span>收尾</span><kbd>Esc</kbd><span>取消尚未提交的语音内容</span>
               </div>
-            </div>
-            <div class="section">
-              <h3>三行语音面板</h3>
-              <ol>
-                <li>第一行：语音波形与状态</li>
-                <li id="preview-size-text">第二行：最近 20 词，左到右更新</li>
-                <li>第三行：简单快捷键提示</li>
-              </ol>
-              <p class="hint" id="preview-policy">
-                中文按 ICU 词典分词。20 词限制只影响面板显示，完整预编辑和最终上屏内容不截断。
-              </p>
             </div>
             <div class="info-card">
               <strong>键盘与语音按模式使用</strong>
@@ -659,14 +663,16 @@
               <h2>连接与关于</h2>
             </div>
             <div class="section">
-              <div id="socket-section">
-                <label
-                  >原生桥接 socket 路径<input id="socket-path" type="text" spellcheck="false"
-                /></label>
-                <p class="hint">
-                  与 OPENASRINPUT_SOCKET 保持一致，下次启动输入服务时生效。
-                </p>
-              </div>
+              <h3>设置会话</h3>
+              <label
+                >页面有效期（分钟）<input id="settings-timeout" type="number" min="0" max="525600" step="1"
+              /></label>
+              <p class="hint">
+                默认 20 分钟，0 表示不限时。修改有效期并保存后，本页重新计时；刷新和普通操作不会续期。到期关闭页面，未保存的修改会丢失。
+              </p>
+              <p class="hint"><span>本页到期时间：</span><span id="settings-session-deadline"></span></p>
+            </div>
+            <div class="section">
               <h3>当前运行状态</h3>
               <p id="runtime-status" class="runtime-status" role="status"></p>
               <p id="runtime-error" class="hint"></p>
@@ -681,7 +687,7 @@
               </label>
             </div>
             <div class="info-card">
-              <strong>OpenASRInput 1.14.0</strong>
+              <strong>OpenASRInput 1.4.0</strong>
               <p id="platform-description">独立语音输入 · Portal v1 · Fcitx 公共桥接</p>
               <p>配置文件：<code id="config-path"></code></p>
               <p id="platform-boundary">
@@ -703,6 +709,5 @@
       </footer>
     </div>
     <script type="module" src="/settings.mjs"></script>
-  <script type="module" src="/themes.mjs"></script>
 </body>
 </html>

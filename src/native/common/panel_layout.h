@@ -31,11 +31,11 @@ inline PanelLayout resolvePanelLayout(const PanelStyle &style, const PanelContex
     const auto placement = panelPlacement(style);
     const double scale =
         std::min({std::clamp(context.scale, .75, 3.0) * style.scale,
-                  std::max(1, area.height - 24) / 156.0, std::max(1, area.width - 24) / 320.0});
+                  std::max(1, area.height - 24) / double(style.height()), std::max(1, area.width - 24) / 320.0});
     const int logicalWidth =
         std::min(style.width, static_cast<int>(std::max(1, area.width - 24) / scale));
     return {placePanel(area, context.x, context.y, context.height,
-                       static_cast<int>(logicalWidth * scale), static_cast<int>(156 * scale),
+                       static_cast<int>(logicalWidth * scale), static_cast<int>(style.height() * scale),
                        !context.globalCursor, style.position),
             scale, placement.opacity, logicalWidth, context.focused && placement.visible};
 }

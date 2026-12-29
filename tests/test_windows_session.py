@@ -53,7 +53,10 @@ class WindowsSessionTests(WindowsEditorFixture, unittest.TestCase):
             user.GetWindowThreadProcessId(window, ctypes.byref(pid))
             title = ctypes.create_unicode_buffer(128)
             user.GetWindowTextW(window, title, len(title))
-            if pid.value == self.bridge.process.pid and title.value == "OpenASRInput 语音输入":
+            if pid.value == self.bridge.process.pid and title.value in {
+                "OpenASRInput 语音输入",
+                "OpenASRInput Voice Input",
+            }:
                 windows.append(window)
             return True
 

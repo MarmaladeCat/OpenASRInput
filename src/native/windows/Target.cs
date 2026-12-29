@@ -36,6 +36,17 @@ internal sealed record Target(nint Window, nint Focus, uint Process, string Iden
     internal bool Same(Target? other) => other != null && Window == other.Window && Focus == other.Focus &&
         Process == other.Process && Identity == other.Identity;
 
+    private static CacheRequest FocusProperties()
+    {
+        var request = new CacheRequest();
+        request.Add(AutomationElement.ProcessIdProperty);
+        request.Add(AutomationElement.IsEnabledProperty);
+        request.Add(AutomationElement.IsPasswordProperty);
+        request.Add(AutomationElement.HasKeyboardFocusProperty);
+        return request;
+    }
+    private static readonly CacheRequest focusProperties = FocusProperties();
+
     internal bool InsertionFocusCurrent()
     {
         if (!NativeFocusCurrent())
@@ -44,10 +55,14 @@ internal sealed record Target(nint Window, nint Focus, uint Process, string Iden
         {
             // Keep sibling controls/shapes isolated for EVERY character, without
             // re-reading optional text patterns, selection and layout each time.
-            var element = AutomationElement.FocusedElement;
+            // One fresh UIA snapshot per character, rather than four separate
+            // cross-process property reads. Never reuse a previous element.
+            AutomationElement? element;
+            using (focusProperties.Activate())
+                element = AutomationElement.FocusedElement;
             Native.GetWindowThreadProcessId(Focus, out uint focusProcess);
-            return element != null && element.Current.ProcessId == focusProcess &&
-                element.Current.IsEnabled && !element.Current.IsPassword && element.Current.HasKeyboardFocus &&
+            return element != null && element.Cached.ProcessId == focusProcess &&
+                element.Cached.IsEnabled && !element.Cached.IsPassword && element.Cached.HasKeyboardFocus &&
                 string.Join(".", element.GetRuntimeId()) == Identity && NativeFocusCurrent();
         }
         catch { return false; }
@@ -170,9 +185,11 @@ internal sealed record Target(nint Window, nint Focus, uint Process, string Iden
                 Native.GetAncestor(info.Focus, 2) != window)
                 return Reject("native-focus-unavailable");
             Native.GetWindowThreadProcessId(info.Focus, out uint focusPid);
-            var element = AutomationElement.FocusedElement;
-            if (element == null || element.Current.IsPassword || !element.Current.IsEnabled ||
-                !element.Current.HasKeyboardFocus || element.Current.ProcessId != focusPid)
+            AutomationElement? element;
+            using (focusProperties.Activate())
+                element = AutomationElement.FocusedElement;
+            if (element == null || element.Cached.IsPassword || !element.Cached.IsEnabled ||
+                !element.Cached.HasKeyboardFocus || element.Cached.ProcessId != focusPid)
                 return Reject("uia-focus-unavailable-or-protected");
             string identity = string.Join(".", element.GetRuntimeId());
             if (identity.Length == 0)

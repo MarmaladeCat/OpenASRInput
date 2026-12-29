@@ -13,6 +13,43 @@ spec.loader.exec_module(ibus)
 
 
 class FrameworkTests(unittest.TestCase):
+    def test_ibus_fallback_localizes_controls_without_translating_dictation(self):
+        class Engine:
+            private = False
+
+            def preview(self, text, auxiliary):
+                self.text, self.auxiliary = text, auxiliary
+
+        for chinese, label in ((True, "录音中"), (False, "Recording")):
+            engine = Engine()
+            bridge = ibus.BridgeState(chinese=chinese)
+            bridge.focus(engine)
+            lease = bridge.request("BEGIN")
+            text = "明天见。See you tomorrow."
+            bridge.request("SHOW", lease, "1", text.encode().hex(), "", b"listening".hex())
+            self.assertEqual(engine.text, text)
+            self.assertTrue(engine.auxiliary.startswith(label))
+            self.assertTrue(engine.auxiliary.endswith(text))
+            for revision, mode in enumerate(("inline", "panel", "both"), 2):
+                result = bridge.request(
+                    "SHOW", lease, str(revision), text.encode().hex(), "", b"listening".hex(), mode
+                )
+                self.assertEqual(result, "accepted")
+                self.assertEqual(engine.text, "" if mode == "panel" else text)
+                self.assertEqual(text in engine.auxiliary, mode != "inline")
+                self.assertTrue(engine.auxiliary.startswith(label))
+            for revision, placement in enumerate((("hidden", "0"), ("cursor", "100")), 5):
+                bridge.request("THEME", "evergreen:light", "1", "640", "16", "18", "", *placement)
+                bridge.request("SHOW", lease, str(revision), text.encode().hex(), "", b"listening".hex(), "both")
+                self.assertEqual(engine.auxiliary, "")
+                self.assertEqual(engine.text, text)
+
+    def test_presentation_configuration(self):
+        self.assertEqual(normalize({"input": {"framework": "ibus"}})["input"]["presentation"], "panel")
+        for invalid in (None, [], True, "unknown"):
+            with self.assertRaises(ValueError):
+                normalize({"input": {"presentation": invalid}})
+
     def test_auto_requires_running_service_and_rejects_ambiguity(self):
         self.assertEqual(select_framework(running=["ibus"], environ={}), "ibus")
         with self.assertRaises(RuntimeError):

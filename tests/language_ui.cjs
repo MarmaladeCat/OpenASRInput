@@ -13,14 +13,15 @@ async function language(window, value) {
 
 async function verifyLanguages(window) {
   const js = (code) => window.evaluate(code);
-  await js(`document.getElementById('portal-url').value='http://127.0.0.1:19876';
-    document.getElementById('portal-url').dispatchEvent(new Event('input', {bubbles:true}));`);
+  await js(`document.querySelector('#portal-card-new [name=url]').value='http://127.0.0.1:19876';
+    document.querySelector('#portal-card-new [name=url]').dispatchEvent(new Event('input', {bubbles:true}));`);
   await language(window, 'en');
   assert.equal(await js('document.documentElement.lang'), 'en');
-  assert.equal(await js('document.getElementById("portal-url").value'), 'http://127.0.0.1:19876');
-  assert.equal(await js('document.getElementById("dirty-indicator").hidden'), false);
+  assert.equal(await window.inputValue('#portal-card-new [name=url]'), 'http://127.0.0.1:19876');
   for (const page of [
     'appearance',
+    'panel',
+    'shortcuts',
     'audio',
     'portal',
     'text-edit',
@@ -65,7 +66,7 @@ async function verifyLanguages(window) {
   await window.resize(size.width, size.height);
   await language(window, 'zh-CN');
   assert.equal(await js('document.getElementById("save").textContent.trim()'), '保存设置');
-  assert.equal(await js('document.getElementById("portal-url").value'), 'http://127.0.0.1:19876');
+  assert.equal(await window.inputValue('#portal-card-new [name=url]'), 'http://127.0.0.1:19876');
   await language(window, 'en');
   await window.goto(await js('location.href'));
   assert.equal(

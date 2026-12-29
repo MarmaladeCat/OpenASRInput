@@ -13,6 +13,10 @@ async function signIn(access) {
   get('sign-in-label').textContent = text('设置密码', 'Settings password');
   get('confirm-label').textContent = text('确认密码', 'Confirm password');
   get('confirm-row').hidden = !setup;
+  const remember = get('remember-password');
+  get('remember-row').hidden = !info.local;
+  get('remember-label').textContent = text('在本机记住密码（30 天）', 'Remember password on this computer for 30 days');
+  remember.checked = info.remembered;
   password.autocomplete = setup ? 'new-password' : 'current-password';
   get('sign-in-hint').textContent = setup
     ? text('首次使用，请设置 12–1024 个字符的密码。', 'Set a password of 12–1024 characters.')
@@ -34,7 +38,7 @@ async function signIn(access) {
         const response = await fetch('/_settings/login', {
           method: 'POST', headers: { ...access.headers, 'Content-Type': 'application/json' },
           body: JSON.stringify({ setup, password: password.value, confirmPassword: get('settings-confirm').value,
-            remembered: info.remembered && !password.value })
+            remember: info.local && remember.checked, remembered: info.remembered && !password.value })
         });
         const body = await response.json();
         if (!response.ok) throw Error(body.error);

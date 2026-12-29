@@ -20,6 +20,7 @@ internal sealed class ScreenBuffer
         get; private set;
     }
     private string original = "";
+    private string? initialDocument;
     private InsertionCheckpoint? checkpoint;
     private InsertionCheckpoint? committedCaret;
 
@@ -63,7 +64,8 @@ internal sealed class ScreenBuffer
         return null;
     }
 
-    internal string Update(Target target, string requested, Func<bool> current, bool restore = false)
+    internal string Update(Target target, string requested, Func<bool> current, bool restore = false,
+        bool allowCaret = false)
     {
         bool selecting = false;
         try
@@ -74,7 +76,8 @@ internal sealed class ScreenBuffer
                 return "stale";
             if (!current())
                 return "stale";
-            if (Active && !checkpoint!.Matches(InsertionCheckpoint.Read(target)))
+            var before = Active ? InsertionCheckpoint.Read(target) : null;
+            if (Active && !checkpoint!.Matches(before))
             {
                 Failed = true;
                 return "stale";
@@ -85,18 +88,39 @@ internal sealed class ScreenBuffer
                 return "accepted";
             var element = AutomationElement.FocusedElement;
             if (!element.TryGetCurrentPattern(TextPattern.Pattern, out var value))
+            {
+                LastFailure = "no-text-provider";
                 return "unsupported";
+            }
             var pattern = (TextPattern)value;
-            var selection = pattern.GetSelection();
-            if (selection.Length != 1)
-                return "unsupported";
-            var before = InsertionCheckpoint.Read(target);
-            if (before == null)
-                return "unsupported";
             bool fast = TextInsertion.NativeEdit(target) || OfficeInsertion.Supports(target);
+            if (!Active && !fast && !allowCaret && committedCaret == null)
+            {
+                // Legacy frames at an unowned caret cannot write. Do not ask a
+                // renderer for its entire document just to display the panel.
+                var ranges = pattern.GetSelection();
+                if (ranges.Length != 1 || ranges[0].CompareEndpoints(TextPatternRangeEndpoint.Start,
+                    ranges[0], TextPatternRangeEndpoint.End) == 0)
+                {
+                    if (!current())
+                        return "stale";
+                    LastFailure = "unowned-range-panel-preview";
+                    return "unsupported";
+                }
+            }
+            before ??= InsertionCheckpoint.Read(target);
+            if (before == null)
+            {
+                LastFailure = "initial-checkpoint-unavailable";
+                return "unsupported";
+            }
             if (!Active)
             {
-                original = TextInsertion.Normalize(selection[0].GetText(65537));
+                // Chromium may return widget text for a zero-length selection.
+                // Never restore a generated placeholder as actual content.
+                bool collapsed = before.Range.CompareEndpoints(TextPatternRangeEndpoint.Start,
+                    before.Range, TextPatternRangeEndpoint.End) == 0;
+                original = collapsed ? "" : TextInsertion.Normalize(before.Range.GetText(65537));
                 if (original.Length > 32768)
                     return "unsupported";
                 // Do not temporarily remove content we cannot restore through
@@ -106,14 +130,8 @@ internal sealed class ScreenBuffer
                     TextInsertion.Validate(original);
                 }
                 catch (ArgumentException) { return "unsupported"; }
-                // A character backend cannot establish a reversible range from
-                // a bare caret: empty editors may expose generated placeholders
-                // as BOTH TextPattern and ValuePattern text. Neither proves the
-                // apparent document text is editable, and selecting an empty UIA
-                // range can move the DOM caret. Require a concrete selection or
-                // the unchanged caret of our confirmed final to start preview.
-                // Otherwise keep the panel preview and verified direct finals.
-                if (!fast && (string.IsNullOrWhiteSpace(before.Text) ||
+                // Legacy SHOW did not opt into provisional writes at a bare caret.
+                if (!fast && !allowCaret && (string.IsNullOrWhiteSpace(before.Text) ||
                     (string.IsNullOrWhiteSpace(original) &&
                      (committedCaret == null || !committedCaret.Matches(before)))))
                 {
@@ -122,17 +140,18 @@ internal sealed class ScreenBuffer
                     LastFailure = "unowned-range-panel-preview";
                     return "unsupported";
                 }
+                initialDocument = TextInsertion.Normalize(before.Text);
             }
             int common = Active && !restore ? Prefix(Text, Desired) : 0;
-            if (!Active && !fast && original.Length > 16)
+            if (!Active && !fast && original.Length > TextInsertion.BatchSize)
                 return "unsupported";
             string replacement = Desired[common..];
             // Providers without a whole-range native API yield small confirmed
             // increments. Each new SHOW supersedes the pending preview tail.
-            if (!fast && !restore && replacement.Length > 16)
+            if (!fast && !restore && replacement.Length > TextInsertion.BatchSize)
             {
                 var boundaries = StringInfo.ParseCombiningCharacters(replacement);
-                int length = boundaries.Where(n => n > 0 && n <= 16).DefaultIfEmpty(0).Max();
+                int length = boundaries.Where(n => n > 0 && n <= TextInsertion.BatchSize).DefaultIfEmpty(0).Max();
                 // A single large grapheme is indivisible (e.g. a long ZWJ run).
                 if (length == 0)
                     return "unsupported";
@@ -149,7 +168,7 @@ internal sealed class ScreenBuffer
                 replace = Suffix(end, Text[common..]) ?? throw new InvalidOperationException("owned range unavailable");
             }
             else
-                replace = selection[0].Clone();
+                replace = before.Range.Clone();
             var document = pattern.DocumentRange;
             var prefix = document.Clone();
             prefix.MoveEndpointByRange(TextPatternRangeEndpoint.End, replace, TextPatternRangeEndpoint.Start);
@@ -158,18 +177,24 @@ internal sealed class ScreenBuffer
             string prefixText = prefix.GetText(65537), suffixText = suffix.GetText(65537);
             string selectedText = TextInsertion.Normalize(replace.GetText(65537));
             string expected = TextInsertion.Normalize(prefixText + replacement + suffixText);
+            bool atCaret = replace.CompareEndpoints(TextPatternRangeEndpoint.Start, replace,
+                TextPatternRangeEndpoint.End) == 0;
             if (!before.Matches(InsertionCheckpoint.Read(target)) || !current())
             {
                 Failed = true;
                 return "stale";
             }
             selecting = true;
-            replace.Select();
+            // Only revisions need to move a selection. Re-selecting the initial
+            // range can move the DOM caret into a Chromium placeholder widget.
+            bool moveSelection = Active && !atCaret;
+            if (moveSelection)
+                replace.Select();
             // Chromium applies UIA selection asynchronously. Confirm the exact
             // range before sending characters; never race selection with input.
             long selectionDeadline = Environment.TickCount64 + 500;
-            bool selected = false;
-            while (current() && Environment.TickCount64 < selectionDeadline)
+            bool selected = !moveSelection;
+            while (!selected && current() && Environment.TickCount64 < selectionDeadline)
             {
                 var ranges = pattern.GetSelection();
                 if (ranges.Length == 1)
@@ -197,7 +222,7 @@ internal sealed class ScreenBuffer
                 Failed = true;
                 return "unknown";
             }
-            if (!current())
+            if (!target.Same(Target.Read(false)) || !current())
             {
                 Failed = true;
                 return "stale";
@@ -205,27 +230,50 @@ internal sealed class ScreenBuffer
             string result = replacement.Length == 0
                 ? TextInsertion.DeleteSelected(target, current) : TextInsertion.Commit(target, replacement, current);
             var after = InsertionCheckpoint.Read(target);
-            if (result == "accepted" && replacement.Length == 0)
+            bool MatchesDocument(InsertionCheckpoint snapshot)
             {
-                // Renderer-backed deletion is asynchronous. Observe only; never
-                // resend a deletion whose effect may already be in flight.
+                string actual = TextInsertion.Normalize(snapshot.Text);
+                // A placeholder widget may span distinct UIA endpoints but
+                // contain zero selected characters. It disappears on first
+                // input. Require the entire new document and caret to match.
+                return actual == expected ||
+                    (!Active && original.Length == 0 && (atCaret || selectedText.Length == 0) && actual == next) ||
+                    (next.Length == 0 && original.Length == 0 && actual == initialDocument);
+            }
+            bool sent = result == "unknown" && replacement.Length != 0 &&
+                TextInsertion.LastVerification == "confirmation-timeout";
+            bool confirmed = false;
+            if (result == "accepted" || sent)
+            {
+                // Renderer value, text and selection updates can arrive on
+                // different ticks. Observe the fresh provider; never send again.
                 long deadline = Environment.TickCount64 + 500;
-                while (after != null && TextInsertion.Normalize(after.Text) != expected &&
-                    Environment.TickCount64 < deadline && current())
+                while (current())
                 {
+                    if (after != null && MatchesDocument(after) && Suffix(after.Range, next) != null)
+                    {
+                        confirmed = true;
+                        break;
+                    }
+                    if (Environment.TickCount64 >= deadline)
+                        break;
                     Thread.Sleep(10);
                     after = InsertionCheckpoint.Read(target);
                 }
             }
-            if (result != "accepted" || after == null || TextInsertion.Normalize(after.Text) != expected)
+            // A renderer may detach the original UIA provider on its first
+            // edit. Accept a *fresh* exact document + caret proof only after
+            // all characters were sent. Never repeat a timed-out operation.
+            if (sent && confirmed && after != null && before.Text != after.Text && current())
+                result = "accepted";
+            if (result != "accepted" || after == null || !MatchesDocument(after) || !current())
             {
                 LastFailure = result != "accepted" ? "insertion-" + result :
                     after == null ? "checkpoint-unavailable" : "document-mismatch";
                 Failed = true;
                 return "unknown";
             }
-            var range = Suffix(after.Range, next);
-            if (range == null)
+            if (!confirmed || !current())
             {
                 LastFailure = "caret-range-unavailable";
                 Failed = true;
@@ -279,6 +327,7 @@ internal sealed class ScreenBuffer
     internal void Reset()
     {
         Text = Desired = FinalId = FinalText = original = "";
+        initialDocument = null;
         checkpoint = null;
         committedCaret = null;
         Failed = false;

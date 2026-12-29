@@ -181,6 +181,9 @@ def main():
         "--live", action="store_true", help="run extracted Windows app in a disposable profile"
     )
     parser.add_argument(
+        "--shared-audio", action="store_true", help="exercise simultaneous recording and playback"
+    )
+    parser.add_argument(
         "--ui",
         action="store_true",
         help="also run real settings/model-card UI with the extracted Python",
@@ -363,6 +366,8 @@ def main():
         version = (ROOT / "VERSION").read_text().strip()
         assert f'<span class="version">OpenASRInput · v{version}</span>' in index
         assert 'id="tab-hotwords"' in index
+        assert 'id="voice-presentation"' in index and '<option value="panel" selected>' in index
+        assert 'id="remember-password"' in index
         assert (root / "app/openasrinput/entrypoints/windows.py").exists()
         assert not list(root.rglob("input.json")) and not list(root.rglob("credentials.json"))
         assert not list(root.rglob("__pycache__"))
@@ -373,6 +378,10 @@ def main():
             if os.name != "nt":
                 raise RuntimeError("--live requires Windows")
             check_windows_runtime(root, stage)
+        if args.shared_audio:
+            from check_windows_sharing import check
+
+            check(root / "native/OpenASRInputBridge.exe")
         if args.ui:
             if os.name != "nt":
                 raise RuntimeError("--ui requires Windows")

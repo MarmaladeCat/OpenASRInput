@@ -30,6 +30,8 @@ Settings retain the recognition snapshot and show preview during recording, incr
 
 Portal guarantees an immutable audio-ordered prefix plus a replaceable tail, including interleaved second-pass results. Input commits each unique public final once; the final may be shorter than its preceding preview, with the rest following under a new ID. It never rolls back native commits to repair upstream ordering.
 
+`input.presentation` accepts `inline`, `both`, or `panel` (default). Each round snapshots the setting. The local `SHOW` request adds the mode after the hex-encoded state; omitted mode retains legacy bridge behavior. Rapid partials update the ledger in order and render the latest draft on a host tick. Finals are never coalesced. Windows discards late replies by expired request ID; an uncertain write is never replayed.
+
 `finalizeTimeoutMs` sets a one-shot deadline when audio.end is sent after buffered PCM, including a receive call already waiting at that moment. Partials cannot renew it. A WS close without a terminal is not success. retryable permits a new-session attempt, not safe recommit of existing text.
 
 ## Local bridge contract
@@ -45,6 +47,8 @@ Alt uses selection editing only when nonempty text can be read. No selection or 
 For dictation display/commit only, ASCII padding spaces after Chinese `。！？` are removed, including across finals in one round. English word spacing and newlines are retained. The protocol ledger retains raw text for revision/final validation; selected-text model results are not normalized.
 
 ## Settings and personal hotwords
+
+`GET /api/themes` lists compatible palettes. `themes.installed` records imported preset IDs; the UI also keeps legacy selections available. `themes.custom` maps stable IDs to validated v1 files. `overlay.theme: "settings"` follows `settings.theme` while retaining `overlay.colorMode`. Change these fields together using the config revision. A hotword response's `configRevision` is an opaque active-connection token; echo it with the Portal word-list `revision`. Unrelated local settings saves leave the token valid.
 
 The local listener defaults to loopback port 10088; explicit remote mode uses 0.0.0.0:10188. The page sends the link fragment as `X-Settings-Launch` to `/_settings/info`, `POST /_settings/login` and `POST /_settings/exit`. Login returns an independent page token; the link alone cannot read configuration. `GET /api/settings/session` returns the original deadline. Protected requests check bearer, expiry and origin. `settings.timeoutMinutes` is an integer from 0 to 525600, default 20; 0 disables page expiry. Changing the duration resets this page's deadline; ordinary requests and reloads do not. Refresh after a concurrent save conflict.
 

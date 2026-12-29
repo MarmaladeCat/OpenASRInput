@@ -8,7 +8,19 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
-def open_window(url, title, on_close=None):
+def chinese_desktop():
+    """Use the desktop UI language, independent of the browser on a remote client."""
+    if os.name == "nt":
+        import ctypes
+
+        return ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x04
+    for name in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        if value := os.getenv(name):
+            return value.startswith("zh")
+    return False
+
+
+def open_window(url, title, on_close=None, on_ready=None):
     """Return False for browser fallback. Keep keyed URLs off the command line."""
     parsed = urlsplit(url)
     if (
@@ -47,13 +59,16 @@ def open_window(url, title, on_close=None):
         nonlocal started
         with child:
             try:
-                with child.stdin:
-                    child.stdin.write(url.encode("utf-8"))
-                started = child.stdout.readline() == b"ready\n"
+                child.stdin.write(url.encode("utf-8") + b"\n")
+                child.stdin.flush()
+                started = child.stdout.readline().rstrip(b"\r\n") == b"ready"
+                if not on_ready:
+                    child.stdin.close()
             except OSError:
                 pass
             finally:
                 ready.set()
+            child.wait()
         if started and on_close:
             on_close()
 
@@ -61,11 +76,79 @@ def open_window(url, title, on_close=None):
     if not ready.wait(12):
         child.kill()
         return False
+    if started and on_ready:
+        on_ready(child)
     return started
+
+
+def window_command(child, command):
+    """Address only our child through its private pipe, never by a window title."""
+    if child is not None and child.poll() is None:
+        try:
+            child.stdin.write(command.encode("ascii") + b"\n")
+            child.stdin.flush()
+        except (OSError, ValueError):
+            pass  # The user may have just closed the window.
+
+
+def _commands(close, present):
+    # Do not block the buffered stdin lock during interpreter shutdown.
+    pending = b""
+    while data := os.read(sys.stdin.fileno(), 128):
+        pending += data
+        while b"\n" in pending:
+            line, pending = pending.split(b"\n", 1)
+            if line.strip() == b"close":
+                # The listener can stop immediately; the confirmation stays visible.
+                threading.Timer(2, close).start()
+                return
+            if line.strip() == b"present" and present:
+                present()
+
+
+def present_window(pid):
+    """Restore the resident launcher's own WebView, never a window matched by title."""
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.windll.user32
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.IsWindowVisible.argtypes = [wintypes.HWND]
+    user.IsIconic.argtypes = [wintypes.HWND]
+    user.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user.SetWindowPos.argtypes = [
+        wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, wintypes.UINT,
+    ]
+    user.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+    user.GetWindow.restype = wintypes.HWND
+
+    @callback
+    def visit(hwnd, _):
+        owner = wintypes.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value != pid or not user.IsWindowVisible(hwnd) or user.GetWindow(hwnd, 4):
+            return True
+        if user.IsIconic(hwnd):
+            user.ShowWindowAsync(hwnd, 9)  # SW_RESTORE on the WebView's GUI thread
+        # Queue restore and Z-order work on the same GUI thread, even when
+        # Windows denies activation. Never leave a settings window pinned.
+        flags = 0x4000 | 0x0001 | 0x0002  # ASYNCWINDOWPOS | NOSIZE | NOMOVE
+        user.SetWindowPos(hwnd, -1, 0, 0, 0, 0, flags)
+        user.SetWindowPos(hwnd, -2, 0, 0, 0, 0, flags)
+        user.SetForegroundWindow(hwnd)
+        return False
+
+    user.EnumWindows(visit, 0)
 
 
 def _show(title, url):
     if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
         from webviewpy import Webview
 
         os.environ["WEBVIEW2_USER_DATA_FOLDER"] = str(
@@ -76,6 +159,14 @@ def _show(title, url):
         view.set_size(1120, 760)
         view.navigate(url)
         run = view.run
+        present = None
+        hwnd = view.get_window()
+        post = ctypes.windll.user32.PostMessageW
+        post.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+
+        def close():
+            # Close this WebView on its GUI thread, just like its title-bar X.
+            post(hwnd, 0x0010, 0, 0)  # WM_CLOSE
     else:
         import gi
 
@@ -112,11 +203,23 @@ def _show(title, url):
         window.add(view)
         window.show_all()
         view.load_uri(url)
+        def activate():
+            window.deiconify()
+            window.present()
+
+        activate()
         run = Gtk.main
+        def close():
+            GLib.idle_add(window.destroy)
+
+        def present():
+            GLib.idle_add(activate)
+
     sys.stdout.buffer.write(b"ready\n")
     sys.stdout.buffer.flush()
+    threading.Thread(target=_commands, args=(close, present), daemon=True).start()
     run()
 
 
 if __name__ == "__main__":
-    _show(sys.argv[1], sys.stdin.buffer.read().decode("utf-8"))
+    _show(sys.argv[1], sys.stdin.buffer.readline().rstrip(b"\r\n").decode("utf-8"))

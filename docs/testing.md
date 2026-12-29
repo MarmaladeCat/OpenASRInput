@@ -25,13 +25,13 @@ The application still uses its own runtime. Each run creates new reports/logs un
 
 The `settings-workflow` UI case checks home navigation without draft loss, status polling, and settings API timing. A failed poll must show unknown status. When polling recovers, a heartbeat at least five seconds old must still show the input service as stopped. Only a fresh running heartbeat restores the green indicator.
 
-The layout helper checks all seven categories in English/Chinese, light/dark, at desktop and 360-pixel narrow widths and 150% browser zoom, including a short 1280×720 window. It checks the selected tab's four edges against the scroll viewport and focus/center-point hit testing for Home, Reload and Save. Fresh `test-results/settings-layout-*/` directories retain layout measurements and SHA256-indexed screenshots of Appearance, Portal and Input/Shortcuts. Browser zoom is not native mixed-DPI acceptance.
+The layout helper checks all visible categories in English/Chinese, light/dark, at desktop and 360-pixel narrow widths and 150% browser zoom, including a short 1280×720 window. It checks the selected tab's four edges against the scroll viewport and focus/center-point hit testing for Home, Reload and Save. Fresh `test-results/settings-layout-*/` directories retain layout measurements and SHA256-indexed screenshots of Appearance, Portal, Input method, Input panel and Shortcuts. Browser zoom is not native mixed-DPI acceptance.
 
 ### Windows editor compatibility
 
 `windows-native` includes actual TextBox/RichTextBox/WebView2 journeys, injected Shift+Space start requests with a text caret, the same controls in a `POWERPNT`-named disposable fixture (`native-office-controls`), and headless target/native-range rules (`native-target-rules`). The named fixture catches process-wide misrouting; it is not Microsoft Office. Headless rules cover optional-provider failures, missing geometry, native Office selection fallback, explicit read-only rejection, focus changes, Unicode range replacement, and ambiguous setters.
 
-The empty-editor matrix resets each control to empty, populated, then empty again. It covers WinForms, WPF, HTML input/textarea, CSS placeholders, nested editable paragraphs, real CodeMirror (widget and composer-style CSS placeholders), and ProseMirror. Check direct Unicode finals separately from preview/revision/final, cancellation, long finals, selected-position replacement, read-only transitions and cross-editor focus changes. Empty renderer-backed editors use panel-only previews without modifying the DOM selection; stable finals must still reach the original caret once. A WebView2 library fixture is not acceptance of an installed OpenChamber, Office or WPS version.
+The empty-editor matrix resets each control to empty, populated, then empty again. It covers WinForms, WPF, HTML input/textarea, CSS placeholders, nested editable paragraphs, real CodeMirror (widget and composer-style CSS placeholders), and ProseMirror. Check direct Unicode finals separately from preview/revision/final, cancellation, long finals, selected-position replacement, read-only transitions and cross-editor focus changes. Verify the first draft at a bare caret in `inline` and `both`, the absence of a preview row in `inline`, and the same draft in both locations in `both`. Legacy requests retain panel-only fallback at an unowned caret. A WebView2 library fixture is not acceptance of an installed OpenChamber, Office or WPS version.
 
 Native test setup also needs Node.js/npm. `tests/windows_editor/web/package-lock.json` pins test-only editor libraries; `prepare_windows.ps1` installs them locally and bundles them into `.cache/functional/windows/editor-web/`. The fixture loads that local bundle without runtime network access. These dependencies are not included in the product runtime.
 
@@ -72,6 +72,8 @@ After changing the notes view or selecting text through COM, establish fixture r
 
 ## Required behavior
 
+Run `sh tests/check_pipewire_sharing.sh` on Linux amd64 with bubblewrap, PipeWire, WirePlumber, D-Bus and PulseAudio utilities. It creates a private graph with virtual devices and checks simultaneous recording/playback before, during and after default and selected Input captures. On an isolated Windows audio desktop run `python tests/test_windows_package.py --shared-audio --package PATH_TO_MSI`. This explicitly starts WinMM recording and silent playback, checks that both clocks advance during WASAPI capture and discards all samples. A guest with no audio endpoints is blocked. Test physical microphones, Bluetooth profile changes and exclusive-device errors separately.
+
 Fault recovery includes abrupt loopback TCP loss while recording and waiting for finals, application close in both states, and a subsequent successful round. Assert stopped capture, released native lease/preview, empty session tasks, and no late or duplicate commit. Synthetic capture and process termination do not establish physical microphone or power-loss behavior. Fresh-install runs begin with empty current and legacy data locations; create retained-data fixtures only within that run for reinstallation checks.
 
 Recording-limit regressions include delayed ready, a deadline reached before ready, ordered prebuffer/tail upload, and complete-sample clipping at the cumulative 295-second limit, including stop-time tails. Use an injected clock or scaled sample budget for deterministic boundaries; keep these synthetic checks separate from real-time microphone acceptance.
@@ -88,7 +90,7 @@ Repeat with a shorter negotiated profile limit: creation/ready snapshots must ma
 Package check example, after building the matching target:
 
 ```bash
-python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.14.0_amd64.deb
+python tests/test_portable_deb.py .cache/build/artifacts/linux/amd64/auto/openasrinput_1.4.0_amd64.deb
 ```
 
 ## Result rules

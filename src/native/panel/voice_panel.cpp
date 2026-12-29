@@ -190,7 +190,7 @@ struct VoicePanel::Impl {
 
     void paint() {
         const int pixelWidth = static_cast<int>(width * scale);
-        const int pixelHeight = static_cast<int>(Height * scale);
+        const int pixelHeight = static_cast<int>(style.height() * scale);
         if (!frame || cairo_image_surface_get_width(frame) != pixelWidth ||
             cairo_image_surface_get_height(frame) != pixelHeight) {
             if (frame)
@@ -215,7 +215,8 @@ VoicePanel::~VoicePanel() = default;
 bool VoicePanel::available(const PanelContext &context) { return impl_->selectBackend(context); }
 
 void VoicePanel::show(const PanelContext &context, const std::string &text, const std::string &wave,
-                      const std::string &state) {
+                      const std::string &state, bool slim) {
+    impl_->style.slim = slim;
     impl_->context = context;
     impl_->active = context.focused;
     if (impl_->text != text) {
@@ -295,7 +296,9 @@ void VoicePanel::hide() {
 }
 
 void VoicePanel::setStyle(const PanelStyle &style) {
+    const bool slim = impl_->style.slim;
     impl_->style = style;
+    impl_->style.slim = slim;
     refresh();
 }
 std::string VoicePanel::backendName() const { return impl_->backend; }

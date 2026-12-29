@@ -190,13 +190,39 @@ class ConfigTests(unittest.TestCase):
 
     def test_secret_retention_redaction_and_explicit_clear(self):
         self.save({"portal": {"apiKey": "private-test-key"}})
-        self.save({"portal": {"apiKey": "", "url": "http://localhost:1234"}})
+        self.save({"portal": {"apiKey": "", "url": "http://127.0.0.1:10087/"}})
         self.assertEqual(self.store.read()[0]["portal"]["apiKey"], "private-test-key")
         self.assertNotIn("private-test-key", json.dumps(self.store.public()))
         if os.name != "nt":  # Windows uses the user's directory ACL, not POSIX mode bits.
             self.assertEqual(os.stat(self.store.path).st_mode & 0o777, 0o600)
         self.save({"portal": {"clearApiKey": True}})
         self.assertFalse(self.store.public()["config"]["portal"]["hasApiKey"])
+
+    def test_credentials_are_scoped_to_service_origin(self):
+        self.save({"portal": {"apiKey": "old", "profileId": "local"},
+                   "textEdit": {"apiKey": "model-key"}})
+        for section in ("portal", "textEdit"):
+            changed = self.store.patched({section: {"url": "https://other.example"}})[section]
+            self.assertEqual(changed["apiKey"], "")
+            self.assertFalse(changed.get("profileId"))
+            card = self.store.public()["config"][section]["cards"][0]
+            del card["hasApiKey"]
+            card["url"] = "https://other.example"
+            if section == "textEdit":
+                card["provider"] = "openai-compatible"
+            with self.assertRaisesRegex(ValueError, "Key"):
+                self.store.patched({section: {"cards": [card]}})
+        # Different servers may both advertise a profile named "local".
+        selected = self.store.patched(
+            {"portal": {"url": "https://other.example", "apiKey": "new", "profileId": "local"}}
+        )
+        self.assertEqual(selected["portal"]["profileId"], "local")
+
+    @unittest.skipIf(os.name == "nt", "Unix sockets only")
+    def test_socket_reserves_space_for_framework_suffix(self):
+        normalize({"runtime": {"socketPath": "/" + "字" * 33}})
+        with self.assertRaisesRegex(ValueError, "socket"):
+            normalize({"runtime": {"socketPath": "/" + "字" * 33 + "x"}})
 
     def test_stale_window_cannot_overwrite_newer_settings(self):
         original_revision = self.store.read()[1]
